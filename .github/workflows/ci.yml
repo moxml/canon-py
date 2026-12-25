@@ -1,0 +1,79 @@
+name: CI
+
+# canon-py is the Python runtime of the canon contract: PyO3 bindings
+# over canon-rs, with the leptris and yeptris engines compiled from
+# their bundled sources (the `vendored` feature), so the wheel a leg
+# builds here is the wheel PyPI ships. Three jobs keep it honest:
+#
+# * test — the wheel built and installed on every platform/python of
+#   the matrix, then the pytest suite: every row of the canon-rs
+#   conformance corpus driven through the bindings (the same bytes,
+#   digests, equivalence answers and structured differences the Ruby
+#   gem and the Rust crate pin).
+# * corpus-drift — the vendored corpus snapshot compared against
+#   moxml/canon-rs main: a canonical-form change on the Rust or Ruby
+#   side lands here as a red run, never as a silent divergence.
+# * lint — rustfmt and clippy over the bindings.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.10", "3.12"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        # bash on all legs: the windows default shell (pwsh) does not
+        # expand `dist/*.whl` for pip.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install maturin pytest
+      - run: maturin build --release --locked --out dist
+      - run: pip install dist/*.whl
+      - run: pytest
+
+  corpus-drift:
+    name: Vendored corpus matches moxml/canon-rs main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: moxml/canon-rs
+          ref: main
+          path: canon-rs
+
+      - name: The corpus snapshot is the corpus canon-rs asserts against
+        run: |
+          diff -u canon-rs/tests/fixtures/conformance.json tests/data/conformance.json
+          diff -u canon-rs/tests/fixtures/html_conformance.json tests/data/html_conformance.json
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
