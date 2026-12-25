@@ -1,0 +1,25 @@
+[package]
+name = "canon-py"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+description = "Canonical forms, canonical digests and canonical-equivalence comparison for XML, JSON, YAML and HTML — the Python runtime of canon (PyO3 bindings over canon-rs)"
+repository = "https://github.com/moxml/canon-py"
+homepage = "https://www.moxml.org"
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+# The contract lives in canon-rs (crates.io): one implementation, bound
+# per language. The vendored feature compiles libleptris and libyeptris
+# from their bundled sources, so the wheels carry the engines and the
+# user has nothing to install.
+canon-rs = { version = "0.1.3", default-features = false, features = ["vendored"] }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
+
+[profile.release]
+lto = "thin"

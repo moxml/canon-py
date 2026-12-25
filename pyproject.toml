@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "canon-py"
+version = "0.1.0"
+description = "Canonical forms, canonical digests and canonical-equivalence comparison for XML, JSON, YAML and HTML — the Python runtime of canon (PyO3 bindings over canon-rs)"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+keywords = ["xml", "json", "yaml", "html", "canonicalization", "c14n", "jcs", "diff", "canon"]
+classifiers = [
+  "Programming Language :: Rust",
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Topic :: Text Processing :: Markup :: XML",
+  "Topic :: Text Processing :: Markup :: YAML",
+]
+
+[project.urls]
+Homepage = "https://www.moxml.org"
+Documentation = "https://www.moxml.org/docs/canon"
+Repository = "https://github.com/moxml/canon-py"
+Rust = "https://github.com/moxml/canon-rs"
+
+[tool.maturin]
+python-source = "python"
+module-name = "canon._native"
+features = ["pyo3/extension-module"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
