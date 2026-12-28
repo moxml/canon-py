@@ -128,6 +128,13 @@ The engines are compiled from the bundled sources of the `leptris` and
 `yeptris` crates (canon-rs's `vendored` feature): a C compiler is the only
 requirement — no cmake, no system libraries, no library paths.
 
+## Cross-runtime identity
+
+The shared canon-rs conformance corpus (`tests/data/`) carries the
+cross-runtime `digests` section; `tests/test_identity.py` asserts it through
+the bindings, and CI calls the reusable `moxml/canon-rs` identity workflow
+(Ruby gem, Rust crate and these Python bindings against the same corpus).
+
 ## Release
 
 `release.yml` builds the 14-platform wheel matrix (the semalume matrix) and
