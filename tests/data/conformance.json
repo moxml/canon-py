@@ -299,6 +299,55 @@
       "digest": "d0b93212e688f9d3358f56fe477c58c22cd134127f09e2a4c2943d885f363a59"
     }
   },
+  "digests": {
+    "xml-attribute-order": {
+      "format": "xml",
+      "input": "<r b=\"2\" a=\"1\"/>",
+      "digest": "c26e858d13007de4510422bd23a80bd7fd6bababd661a242586896ab2fae7023"
+    },
+    "xml-namespace-rewrite": {
+      "format": "xml",
+      "input": "<n:r xmlns:n=\"urn:n\" xmlns:m=\"urn:m\"><n:a m:k=\"v\"/></n:r>",
+      "digest": "202f8ba33d850a2ece9658fa8e1daee4f8fedb738222609533bb6cefc33a551b"
+    },
+    "xml-text-escape": {
+      "format": "xml",
+      "input": "<r>a &amp; b &lt; c &gt; d</r>",
+      "digest": "51bb6c6e3e58f9038d25834633f46dce98517d7a4dfc8120681c6f415a415ae1"
+    },
+    "json-ruby-formatter": {
+      "format": "json",
+      "input": "{\"b\": 2, \"a\": [1, true, null]}",
+      "digest": "d03fb50656146e3a3f751d732954b274a405e3e32ff0d6e27ff50d376681e563"
+    },
+    "json-jcs": {
+      "format": "json",
+      "input": "{\"b\": 2, \"a\": [1, true, null]}",
+      "lane": "jcs",
+      "digest": "d5138eba6545bfd591d7ac0cd424287d99ea070d60c623eabee2fc82697500bd"
+    },
+    "jcs-numbers": {
+      "format": "json",
+      "input": "[1e21,-0.0,0.1]",
+      "lane": "jcs",
+      "digest": "f873fda0a915f20f367ead2b60affd7562165e16e240e474e4293e02a24946cd"
+    },
+    "yaml-key-order": {
+      "format": "yaml",
+      "input": "b: 2\na: 1\n",
+      "digest": "b2705c736611aa4e1c64c0d35a2ea9bc8d811d37aa000307a0db22e77fa093d2"
+    },
+    "yaml-list": {
+      "format": "yaml",
+      "input": "- x\n- y\n",
+      "digest": "ac79d08610cbcbfe43634643fce9e5c77edd5f427e30795bb5febe9c4e9062e2"
+    },
+    "html-simple": {
+      "format": "html",
+      "input": "<p>hi</p>",
+      "digest": "4e6536be746d833c4309428adae5fd624126ffd370b0fc3fff5d89dde87188cb"
+    }
+  },
   "jcs": {
     "rfc8785-example": {
       "input": "{\n  \"numbers\": [333333333.33333329, 1E30, 4.50, 2e-3, 0.000000000000000000000000001],\n  \"string\": \"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"/\",\n  \"literals\": [null, true, false]\n}\n",

@@ -13,6 +13,9 @@ name: CI
 # * corpus-drift — the vendored corpus snapshot compared against
 #   moxml/canon-rs main: a canonical-form change on the Rust or Ruby
 #   side lands here as a red run, never as a silent divergence.
+# * identity — the reusable cross-runtime canonical identity workflow
+#   (moxml/canon-rs#6): Ruby (released gem), Rust and these Python
+#   bindings assert the same corpus's canonical bytes and digests.
 # * lint — rustfmt and clippy over the bindings.
 
 on:
@@ -67,6 +70,14 @@ jobs:
         run: |
           diff -u canon-rs/tests/fixtures/conformance.json tests/data/conformance.json
           diff -u canon-rs/tests/fixtures/html_conformance.json tests/data/html_conformance.json
+
+  identity:
+    name: Cross-runtime canonical identity
+    uses: moxml/canon-rs/.github/workflows/identity.yml@main
+    with:
+      canon_py_ref: ${{ github.sha }}
+      with_python: true
+      with_typescript: false
 
   lint:
     runs-on: ubuntu-latest
