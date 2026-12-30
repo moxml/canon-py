@@ -19,8 +19,11 @@ and [canon-ts](https://github.com/moxml/canon-ts) (TypeScript and WASM).
 ## Install
 
 ```
-pip install canon-py
+pip install moxml-canon
 ```
+
+(PyPI distribution name `moxml-canon`; the import package is `canon` — the
+`canon-py` name is taken too closely by existing PyPI projects.)
 
 Python 3.10+ (abi3 wheels: one wheel per platform covering the whole
 CPython range; Linux manylinux2014/musllinux, macOS universal2, Windows).

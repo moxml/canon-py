@@ -3,7 +3,7 @@ requires = ["maturin>=1.7,<2"]
 build-backend = "maturin"
 
 [project]
-name = "canon-py"
+name = "moxml-canon"
 version = "0.1.0"
 description = "Canonical forms, canonical digests and canonical-equivalence comparison for XML, JSON, YAML and HTML — the Python runtime of canon (PyO3 bindings over canon-rs)"
 license = { text = "MIT" }
