@@ -167,7 +167,7 @@ ports the structural merge semantics and conflict shapes from canon-rs
 structural merge yet). The corpus is generated from the Ruby gem; the
 dataset under `tests/data/` is a snapshot of `moxml/canon-rs`
 `tests/fixtures/{conformance,html_conformance}.json` (synced with
-canon-rs 0.1.6), and the `corpus-drift` CI job compares the snapshot
+canon-rs 0.1.7), and the `corpus-drift` CI job compares the snapshot
 against canon-rs main so a canonical-form change on any side lands as a
 red run.
 

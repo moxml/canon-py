@@ -258,8 +258,8 @@
     "xml-space-preserve-blank:false": {
       "input": "<r xml:space=\"preserve\">\n  <a/>\n</r>",
       "with_comments": false,
-      "canonical": "<r xml:space=\"preserve\"><a></a></r>",
-      "digest": "c9b23865d59f88de3136b2fef81d12bd82b61c900b52590d21c86308e26647ab"
+      "canonical": "<r xml:space=\"preserve\">\n  <a></a>\n</r>",
+      "digest": "47c4c7e7c8da50b2879ef260a8197d16b777864b3e1b131321570452698b978d"
     },
     "cdata-whitespace:false": {
       "input": "<r><![CDATA[   ]]></r>",
