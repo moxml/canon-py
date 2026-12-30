@@ -27,9 +27,9 @@ dependencies = [
 
 [[package]]
 name = "canon-rs"
-version = "0.1.3"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0dccaa3e469933bb0aa83963f7cea4971272eb099e4af3a344942679feb0f04"
+checksum = "9e6e382d42a7c59d8e3cef216b30d7b7a2087f24ef26f729993a61472576b110"
 dependencies = [
  "leptris",
  "serde_json",
@@ -176,14 +176,21 @@ dependencies = [
 
 [[package]]
 name = "leptris"
-version = "1.10.24"
+version = "1.10.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "027fbdbc984470530900f54bcb7af1c03a5daba3289a60ff97cd8d3b54bd005c"
+checksum = "803e1dab714162a1cda069b31cf91c74884fc5fabc8a97bcda071d786efc0a84"
 dependencies = [
  "cc",
  "js-sys",
+ "leptris-descriptor",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "leptris-descriptor"
+version = "1.9.381"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "884b873390fd3b5b0751a749c38a2f53f5a6b9a569a33e1ef691347f2b6150e8"
 
 [[package]]
 name = "libc"
@@ -453,9 +460,9 @@ dependencies = [
 
 [[package]]
 name = "yeptris"
-version = "0.6.121"
+version = "0.6.122"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6fc04e9036dae6dcb7bd828841aaac4193d7b6e40aa18394522ed2bc481931f9"
+checksum = "93b5c01c59c36c38c0b29b9495f1f244e73a64218d8990545760805d98ae361a"
 dependencies = [
  "cc",
  "serde",
