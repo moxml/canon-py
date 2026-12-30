@@ -1284,5 +1284,1655 @@
         }
       ]
     }
+  },
+  "patch": {
+    "patch_generate": {
+      "json-scalar-replace": {
+        "format": "json",
+        "from": "{\"a\":1,\"b\":2}",
+        "to": "{\"a\":1,\"b\":3}",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/b",
+            "value": 3
+          }
+        ]
+      },
+      "json-add-remove": {
+        "format": "json",
+        "from": "{\"a\":1,\"b\":2}",
+        "to": "{\"a\":1,\"c\":3}",
+        "patch": [
+          {
+            "op": "remove",
+            "path": "/b"
+          },
+          {
+            "op": "add",
+            "path": "/c",
+            "value": 3
+          }
+        ]
+      },
+      "json-array-move": {
+        "format": "json",
+        "from": "[1,2,3]",
+        "to": "[1,3,2]",
+        "patch": [
+          {
+            "op": "move",
+            "from": "/2",
+            "path": "/1"
+          }
+        ]
+      },
+      "json-array-grow": {
+        "format": "json",
+        "from": "[1,2]",
+        "to": "[1,2,3,4]",
+        "patch": [
+          {
+            "op": "add",
+            "path": "/2",
+            "value": 3
+          },
+          {
+            "op": "add",
+            "path": "/3",
+            "value": 4
+          }
+        ]
+      },
+      "json-array-shrink": {
+        "format": "json",
+        "from": "[1,2,3]",
+        "to": "[1]",
+        "patch": [
+          {
+            "op": "remove",
+            "path": "/2"
+          },
+          {
+            "op": "remove",
+            "path": "/1"
+          }
+        ]
+      },
+      "json-array-duplicates": {
+        "format": "json",
+        "from": "[1,1,2]",
+        "to": "[1,2,2]",
+        "patch": [
+          {
+            "op": "move",
+            "from": "/2",
+            "path": "/1"
+          },
+          {
+            "op": "replace",
+            "path": "/2",
+            "value": 2
+          }
+        ]
+      },
+      "json-root-shape": {
+        "format": "json",
+        "from": "{\"a\":1}",
+        "to": "[1,2]",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "",
+            "value": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "json-pointer-escape": {
+        "format": "json",
+        "from": "{\"a/b\":1,\"m~n\":2}",
+        "to": "{\"a/b\":9,\"m~n\":2}",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/a~1b",
+            "value": 9
+          }
+        ]
+      },
+      "json-equivalent-empty": {
+        "format": "json",
+        "from": "{\"b\":2,\"a\":1}",
+        "to": "{\"a\":1,\"b\":2}",
+        "patch": []
+      },
+      "json-scalar-type": {
+        "format": "json",
+        "from": "{\"a\":1}",
+        "to": "{\"a\":1.0}",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/a",
+            "value": 1.0
+          }
+        ]
+      },
+      "json-nested": {
+        "format": "json",
+        "from": "{\"a\":{\"x\":1,\"y\":[1,2],\"z\":\"old\"},\"keep\":true}",
+        "to": "{\"a\":{\"x\":2,\"y\":[2,3],\"w\":null},\"new\":[{\"k\":\"v\"}]}",
+        "patch": [
+          {
+            "op": "remove",
+            "path": "/keep"
+          },
+          {
+            "op": "remove",
+            "path": "/a/z"
+          },
+          {
+            "op": "replace",
+            "path": "/a/x",
+            "value": 2
+          },
+          {
+            "op": "move",
+            "from": "/a/y/1",
+            "path": "/a/y/0"
+          },
+          {
+            "op": "replace",
+            "path": "/a/y/1",
+            "value": 3
+          },
+          {
+            "op": "add",
+            "path": "/a/w",
+            "value": null
+          },
+          {
+            "op": "add",
+            "path": "/new",
+            "value": [
+              {
+                "k": "v"
+              }
+            ]
+          }
+        ]
+      },
+      "yaml-mapping-sequence": {
+        "format": "yaml",
+        "from": "a: 1\nb: [1, 2, 3]\n",
+        "to": "a: 2\nb: [3, 1, 2]\n",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/a",
+            "value": 2
+          },
+          {
+            "op": "move",
+            "from": "/b/2",
+            "path": "/b/0"
+          }
+        ]
+      },
+      "yaml-int-vs-float": {
+        "format": "yaml",
+        "from": "a: 1\n",
+        "to": "a: 1.0\n",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/a",
+            "value": 1.0
+          }
+        ]
+      },
+      "yaml-nonstring-key": {
+        "format": "yaml",
+        "from": "1: a\n",
+        "to": "1: b\n",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/1",
+            "value": "b"
+          }
+        ]
+      },
+      "yaml-sequence-reorder": {
+        "format": "yaml",
+        "from": "items:\n- one\n- two\n- three\n",
+        "to": "items:\n- three\n- one\n- two\n",
+        "patch": [
+          {
+            "op": "move",
+            "from": "/items/2",
+            "path": "/items/0"
+          }
+        ]
+      },
+      "yaml-identical-empty": {
+        "format": "yaml",
+        "from": "a: 1\nb: [1, 2]\n",
+        "to": "b: [1, 2]\na: 1\n",
+        "patch": []
+      },
+      "xml-text-replace": {
+        "format": "xml",
+        "from": "<doc><a>1</a></doc>",
+        "to": "<doc><a>2</a></doc>",
+        "patch": "<diff>\n  <replace sel=\"doc/a/text()[1]\">2</replace>\n</diff>"
+      },
+      "xml-child-add": {
+        "format": "xml",
+        "from": "<doc><a>1</a></doc>",
+        "to": "<doc><a>1</a><b>2</b></doc>",
+        "patch": "<diff>\n  <add sel=\"doc\"><b>2</b></add>\n</diff>"
+      },
+      "xml-child-remove": {
+        "format": "xml",
+        "from": "<doc><a>1</a><b>2</b></doc>",
+        "to": "<doc><a>1</a></doc>",
+        "patch": "<diff>\n  <remove sel=\"doc/b\"/>\n</diff>"
+      },
+      "xml-element-rename": {
+        "format": "xml",
+        "from": "<doc><a>1</a></doc>",
+        "to": "<doc><b>1</b></doc>",
+        "patch": "<diff>\n  <replace sel=\"doc/a\"><b>1</b></replace>\n</diff>"
+      },
+      "xml-root-rename": {
+        "format": "xml",
+        "from": "<a><x/></a>",
+        "to": "<b><x/></b>",
+        "patch": "<diff>\n  <replace sel=\"a\"><b><x></x></b></replace>\n</diff>"
+      },
+      "xml-repeated-siblings": {
+        "format": "xml",
+        "from": "<doc><a>1</a><a>2</a></doc>",
+        "to": "<doc><a>1</a><a>3</a></doc>",
+        "patch": "<diff>\n  <replace sel=\"doc/a[2]/text()[1]\">3</replace>\n</diff>"
+      },
+      "xml-remove-first-sibling": {
+        "format": "xml",
+        "from": "<r><a>1</a><a>2</a></r>",
+        "to": "<r><a>2</a></r>",
+        "patch": "<diff>\n  <remove sel=\"r/a[1]\"/>\n</diff>"
+      },
+      "xml-attribute-changes": {
+        "format": "xml",
+        "from": "<doc><a x=\"1\">t</a></doc>",
+        "to": "<doc><a x=\"2\" y=\"3\">t</a></doc>",
+        "patch": "<diff>\n  <replace sel=\"doc/a/@x\">2</replace>\n  <add sel=\"doc/a\" type=\"@y\">3</add>\n</diff>"
+      },
+      "xml-attribute-remove": {
+        "format": "xml",
+        "from": "<r a=\"1\" b=\"2\"/>",
+        "to": "<r b=\"2\"/>",
+        "patch": "<diff>\n  <remove sel=\"r/@a\"/>\n</diff>"
+      },
+      "xml-namespaces": {
+        "format": "xml",
+        "from": "<root xmlns=\"urn:u\" xmlns:x=\"urn:x\"><item x:k=\"1\">a</item></root>",
+        "to": "<root xmlns=\"urn:u\" xmlns:x=\"urn:x\"><item x:k=\"2\">b</item></root>",
+        "patch": "<diff xmlns:ns1=\"urn:u\" xmlns:x=\"urn:x\">\n  <replace sel=\"ns1:root/ns1:item/@x:k\">2</replace>\n  <replace sel=\"ns1:root/ns1:item/text()[1]\">b</replace>\n</diff>"
+      },
+      "xml-added-namespaced": {
+        "format": "xml",
+        "from": "<root xmlns=\"urn:u\" xmlns:x=\"urn:x\"/>",
+        "to": "<root xmlns=\"urn:u\" xmlns:x=\"urn:x\"><extra x:z=\"9\"/></root>",
+        "patch": "<diff xmlns:ns1=\"urn:u\">\n  <add sel=\"ns1:root\"><extra xmlns=\"urn:u\" xmlns:x=\"urn:x\" x:z=\"9\"></extra></add>\n</diff>"
+      },
+      "xml-comment-add": {
+        "format": "xml",
+        "from": "<r><a/></r>",
+        "to": "<r><!--hi--><a/></r>",
+        "patch": "<diff>\n  <add sel=\"r/a\" pos=\"before\"><!--hi--></add>\n</diff>"
+      },
+      "xml-pi-replace": {
+        "format": "xml",
+        "from": "<r><?pi one?></r>",
+        "to": "<r><?pi two?></r>",
+        "patch": "<diff>\n  <replace sel=\"r/processing-instruction('pi')\"><?pi two?></replace>\n</diff>"
+      },
+      "xml-identical-empty": {
+        "format": "xml",
+        "from": "<doc><a>1</a></doc>",
+        "to": "<doc><a>1</a></doc>",
+        "patch": "<diff/>"
+      },
+      "xml-attr-order-identical": {
+        "format": "xml",
+        "from": "<a x=\"1\" y=\"2\"/>",
+        "to": "<a y=\"2\" x=\"1\"/>",
+        "patch": "<diff/>"
+      },
+      "xml-mixed-content": {
+        "format": "xml",
+        "from": "<p>hello <em>world</em>!</p>",
+        "to": "<p>hello <em>there</em>!</p>",
+        "patch": "<diff>\n  <replace sel=\"p/em/text()[1]\">there</replace>\n</diff>"
+      },
+      "yaml-colliding-keys": {
+        "format": "yaml",
+        "from": "a: 1\n:a: 2\n",
+        "to": "a: 1\n:a: 3\n",
+        "error": "pointer spelling",
+        "error_kind": "unrepresentable"
+      }
+    },
+    "patch_apply": {
+      "json-all-operations": {
+        "format": "json",
+        "document": "{\"a\":1}",
+        "patch": [
+          {
+            "op": "test",
+            "path": "/a",
+            "value": 1
+          },
+          {
+            "op": "replace",
+            "path": "/a",
+            "value": 10
+          },
+          {
+            "op": "add",
+            "path": "/c",
+            "value": true
+          },
+          {
+            "op": "move",
+            "from": "/c",
+            "path": "/d"
+          },
+          {
+            "op": "copy",
+            "from": "/a",
+            "path": "/e"
+          },
+          {
+            "op": "remove",
+            "path": "/d"
+          }
+        ],
+        "result": "{\n  \"a\": 10,\n  \"e\": 10\n}"
+      },
+      "json-append-token": {
+        "format": "json",
+        "document": "[1,2]",
+        "patch": [
+          {
+            "op": "add",
+            "path": "/-",
+            "value": 3
+          }
+        ],
+        "result": "[\n  1,\n  2,\n  3\n]"
+      },
+      "json-empty-patch": {
+        "format": "json",
+        "document": "{\"b\":2,\"a\":1}",
+        "patch": [],
+        "result": "{\n  \"a\": 1,\n  \"b\": 2\n}"
+      },
+      "json-nested-replace": {
+        "format": "json",
+        "document": "{\"a\":{\"b\":[1,2,3]}}",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/a/b/1",
+            "value": 9
+          }
+        ],
+        "result": "{\n  \"a\": {\n    \"b\": [\n      1,\n      9,\n      3\n    ]\n  }\n}"
+      },
+      "json-move-array": {
+        "format": "json",
+        "document": "{\"list\":[\"a\",\"b\",\"c\"]}",
+        "patch": [
+          {
+            "op": "move",
+            "from": "/list/2",
+            "path": "/list/0"
+          }
+        ],
+        "result": "{\n  \"list\": [\n    \"c\",\n    \"a\",\n    \"b\"\n  ]\n}"
+      },
+      "json-copy-nested": {
+        "format": "json",
+        "document": "{\"a\":{\"b\":1}}",
+        "patch": [
+          {
+            "op": "copy",
+            "from": "/a",
+            "path": "/c"
+          }
+        ],
+        "result": "{\n  \"a\": {\n    \"b\": 1\n  },\n  \"c\": {\n    \"b\": 1\n  }\n}"
+      },
+      "json-replace-root": {
+        "format": "json",
+        "document": "{\"a\":1}",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "",
+            "value": [
+              1,
+              2
+            ]
+          }
+        ],
+        "result": "[\n  1,\n  2\n]"
+      },
+      "json-test-failed": {
+        "format": "json",
+        "document": "{\"a\":1}",
+        "patch": [
+          {
+            "op": "test",
+            "path": "/a",
+            "value": 2
+          }
+        ],
+        "error": "test operation failed"
+      },
+      "json-pointer-unresolved": {
+        "format": "json",
+        "document": "{\"a\":1}",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/nope",
+            "value": 1
+          }
+        ],
+        "error": "/nope"
+      },
+      "json-index-out-of-range": {
+        "format": "json",
+        "document": "[1]",
+        "patch": [
+          {
+            "op": "remove",
+            "path": "/1"
+          }
+        ],
+        "error": "out of range"
+      },
+      "json-unknown-op": {
+        "format": "json",
+        "document": "{}",
+        "patch": [
+          {
+            "op": "zip",
+            "path": ""
+          }
+        ],
+        "error": "unknown op"
+      },
+      "json-invalid-pointer": {
+        "format": "json",
+        "document": "{}",
+        "patch": [
+          {
+            "op": "add",
+            "path": "a",
+            "value": 1
+          }
+        ],
+        "error": "must start with"
+      },
+      "json-not-array": {
+        "format": "json",
+        "document": "{}",
+        "patch": {
+          "op": "add"
+        },
+        "error": "array of operations"
+      },
+      "json-missing-path": {
+        "format": "json",
+        "document": "{}",
+        "patch": [
+          {
+            "op": "add"
+          }
+        ],
+        "error": "missing path"
+      },
+      "yaml-mapping-sequence": {
+        "format": "yaml",
+        "document": "a: 1\nb: [1, 2, 3]\n",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/a",
+            "value": 2
+          },
+          {
+            "op": "replace",
+            "path": "/b/0",
+            "value": 3
+          },
+          {
+            "op": "replace",
+            "path": "/b/1",
+            "value": 1
+          },
+          {
+            "op": "replace",
+            "path": "/b/2",
+            "value": 2
+          }
+        ],
+        "result": "---\na: 2\nb:\n- 3\n- 1\n- 2\n"
+      },
+      "yaml-nonstring-key": {
+        "format": "yaml",
+        "document": "1: a\n",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/1",
+            "value": "b"
+          }
+        ],
+        "result": "---\n1: b\n"
+      },
+      "yaml-empty-patch": {
+        "format": "yaml",
+        "document": "b: 2\na: 1\n",
+        "patch": [],
+        "result": "---\na: 1\nb: 2\n"
+      },
+      "yaml-type-distinction": {
+        "format": "yaml",
+        "document": "a: 1\n",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/a",
+            "value": 1.0
+          }
+        ],
+        "result": "---\na: 1.0\n"
+      },
+      "yaml-move-array": {
+        "format": "yaml",
+        "document": "items: [one, two, three]\n",
+        "patch": [
+          {
+            "op": "move",
+            "from": "/items/2",
+            "path": "/items/0"
+          }
+        ],
+        "result": "---\nitems:\n- three\n- one\n- two\n"
+      },
+      "yaml-index-out-of-range": {
+        "format": "yaml",
+        "document": "items: [one]\n",
+        "patch": [
+          {
+            "op": "remove",
+            "path": "/items/3"
+          }
+        ],
+        "error": "out of range"
+      },
+      "xml-apply-sequence": {
+        "format": "xml",
+        "document": "<doc><a>1</a><b>2</b></doc>",
+        "patch": "<diff>\n  <replace sel=\"doc/a/text()[1]\">10</replace>\n  <add sel=\"doc\"><c>3</c></add>\n  <add sel=\"doc\" type=\"@n\">2</add>\n  <remove sel=\"doc/b\"/>\n</diff>\n",
+        "result": "<doc n=\"2\"><a>10</a><c>3</c></doc>"
+      },
+      "xml-apply-positions": {
+        "format": "xml",
+        "document": "<r><b/></r>",
+        "patch": "<diff>\n  <add sel=\"r/b\" pos=\"before\"><x/></add>\n  <add sel=\"r/b\" pos=\"after\"><y/></add>\n  <add sel=\"r\" pos=\"prepend\"><z/></add>\n</diff>\n",
+        "result": "<r><z></z><x></x><b></b><y></y></r>"
+      },
+      "xml-add-namespaced-attr": {
+        "format": "xml",
+        "document": "<r/>",
+        "patch": "<diff xmlns:x=\"urn:x\"><add sel=\"r\" type=\"@x:k\">v</add></diff>",
+        "result": "<r xmlns:x=\"urn:x\" x:k=\"v\"></r>"
+      },
+      "xml-selector-prefixes": {
+        "format": "xml",
+        "document": "<r xmlns=\"urn:u\"><a>old</a></r>",
+        "patch": "<diff xmlns:p=\"urn:u\">\n  <replace sel=\"p:r/p:a/text()[1]\">new</replace>\n</diff>\n",
+        "result": "<r xmlns=\"urn:u\"><a>new</a></r>"
+      },
+      "xml-empty-diff": {
+        "format": "xml",
+        "document": "<doc><b>2</b><a>1</a></doc>",
+        "patch": "<diff/>",
+        "result": "<doc><b>2</b><a>1</a></doc>"
+      },
+      "xml-replace-root": {
+        "format": "xml",
+        "document": "<a><x/></a>",
+        "patch": "<diff><replace sel=\"a\"><b><x/></b></replace></diff>",
+        "result": "<b><x></x></b>"
+      },
+      "xml-remove-equals-text-merge": {
+        "format": "xml",
+        "document": "<r>a<b/>c</r>",
+        "patch": "<diff><remove sel=\"r/b\"/></diff>",
+        "result": "<r>ac</r>"
+      },
+      "xml-text-seam-after": {
+        "format": "xml",
+        "document": "<r>a<b/>c</r>",
+        "patch": "<diff><add sel=\"r/b\" pos=\"after\">X</add></diff>",
+        "result": "<r>a<b></b>Xc</r>"
+      },
+      "xml-text-seam-before": {
+        "format": "xml",
+        "document": "<r>a<b/>c</r>",
+        "patch": "<diff><add sel=\"r/b\" pos=\"before\">X</add></diff>",
+        "result": "<r>aX<b></b>c</r>"
+      },
+      "xml-replace-text-empty": {
+        "format": "xml",
+        "document": "<r><a>x</a><b/></r>",
+        "patch": "<diff><replace sel=\"r/a/text()[1]\"/></diff>",
+        "result": "<r><a></a><b></b></r>"
+      },
+      "xml-selector-nothing": {
+        "format": "xml",
+        "document": "<doc/>",
+        "patch": "<diff><remove sel=\"doc/nope\"/></diff>",
+        "error": "nope"
+      },
+      "xml-selector-ambiguous": {
+        "format": "xml",
+        "document": "<doc><a/><a/></doc>",
+        "patch": "<diff><remove sel=\"doc/a\"/></diff>",
+        "error": "ambiguous"
+      },
+      "xml-undefined-prefix": {
+        "format": "xml",
+        "document": "<doc/>",
+        "patch": "<diff><remove sel=\"p:doc\"/></diff>",
+        "error": "undefined namespace prefix"
+      },
+      "xml-type-mismatch": {
+        "format": "xml",
+        "document": "<doc><a/></doc>",
+        "patch": "<diff><replace sel=\"doc/a\">text</replace></diff>",
+        "error": "type mismatch"
+      },
+      "xml-not-diff-root": {
+        "format": "xml",
+        "document": "<doc/>",
+        "patch": "<patch/>",
+        "error": "must have a <diff> root"
+      },
+      "xml-unknown-operation": {
+        "format": "xml",
+        "document": "<doc/>",
+        "patch": "<diff><move sel=\"doc\"/></diff>",
+        "error": "unknown XML patch operation"
+      },
+      "xml-remove-root": {
+        "format": "xml",
+        "document": "<doc/>",
+        "patch": "<diff><remove sel=\"doc\"/></diff>",
+        "error": "cannot remove the document root"
+      }
+    },
+    "merge_apply": {
+      "rfc7396-a-b-to-a-c": {
+        "format": "json",
+        "target": "{\"a\":\"b\"}",
+        "patch": {
+          "a": "c"
+        },
+        "result": "{\n  \"a\": \"c\"\n}"
+      },
+      "rfc7396-add-b": {
+        "format": "json",
+        "target": "{\"a\":\"b\"}",
+        "patch": {
+          "b": "c"
+        },
+        "result": "{\n  \"a\": \"b\",\n  \"b\": \"c\"\n}"
+      },
+      "rfc7396-delete-a": {
+        "format": "json",
+        "target": "{\"a\":\"b\"}",
+        "patch": {
+          "a": null
+        },
+        "result": "{}"
+      },
+      "rfc7396-delete-a-keep-b": {
+        "format": "json",
+        "target": "{\"a\":\"b\",\"b\":\"c\"}",
+        "patch": {
+          "a": null
+        },
+        "result": "{\n  \"b\": \"c\"\n}"
+      },
+      "rfc7396-array-to-scalar": {
+        "format": "json",
+        "target": "{\"a\":[\"b\"]}",
+        "patch": {
+          "a": "c"
+        },
+        "result": "{\n  \"a\": \"c\"\n}"
+      },
+      "rfc7396-scalar-to-array": {
+        "format": "json",
+        "target": "{\"a\":\"c\"}",
+        "patch": {
+          "a": [
+            "b"
+          ]
+        },
+        "result": "{\n  \"a\": [\n    \"b\"\n  ]\n}"
+      },
+      "rfc7396-nested-delete": {
+        "format": "json",
+        "target": "{\"a\":{\"b\":\"c\"}}",
+        "patch": {
+          "a": {
+            "b": "d",
+            "c": null
+          }
+        },
+        "result": "{\n  \"a\": {\n    \"b\": \"d\"\n  }\n}"
+      },
+      "rfc7396-array-replaced": {
+        "format": "json",
+        "target": "{\"a\":[{\"b\":\"c\"}]}",
+        "patch": {
+          "a": [
+            1
+          ]
+        },
+        "result": "{\n  \"a\": [\n    1\n  ]\n}"
+      },
+      "rfc7396-null-preserved": {
+        "format": "json",
+        "target": "{\"e\":null}",
+        "patch": {
+          "a": 1
+        },
+        "result": "{\n  \"a\": 1,\n  \"e\": null\n}"
+      },
+      "rfc7396-non-object-target": {
+        "format": "json",
+        "target": "[1,2]",
+        "patch": {
+          "a": "b",
+          "c": null
+        },
+        "result": "{\n  \"a\": \"b\"\n}"
+      },
+      "rfc7396-nested-empty": {
+        "format": "json",
+        "target": "{}",
+        "patch": {
+          "a": {
+            "bb": {
+              "ccc": null
+            }
+          }
+        },
+        "result": "{\n  \"a\": {\n    \"bb\": {}\n  }\n}"
+      },
+      "yaml-merge": {
+        "format": "yaml",
+        "target": "a: 1\nb: 2\n",
+        "patch": {
+          "b": null,
+          "c": 3
+        },
+        "result": "---\na: 1\nc: 3\n"
+      }
+    },
+    "merge_generate": {
+      "json-nested": {
+        "format": "json",
+        "from": "{\"a\":1,\"b\":{\"c\":2,\"d\":3},\"e\":[1,2]}",
+        "to": "{\"a\":1,\"b\":{\"c\":9},\"f\":\"new\"}",
+        "patch": {
+          "e": null,
+          "a": 1,
+          "b": {
+            "d": null,
+            "c": 9
+          },
+          "f": "new"
+        }
+      },
+      "json-add-remove": {
+        "format": "json",
+        "from": "{\"a\":1,\"b\":2}",
+        "to": "{\"a\":1,\"c\":3}",
+        "patch": {
+          "b": null,
+          "a": 1,
+          "c": 3
+        }
+      },
+      "json-identical-empty": {
+        "format": "json",
+        "from": "{\"a\":1,\"b\":[1,2]}",
+        "to": "{\"b\":[1,2],\"a\":1}",
+        "patch": {
+          "b": [
+            1,
+            2
+          ],
+          "a": 1
+        }
+      },
+      "yaml-simple": {
+        "format": "yaml",
+        "from": "a: 1\nb: [1, 2]\n",
+        "to": "a: 2\nb: [2, 1]\nc: new\n",
+        "patch": {
+          "a": 2,
+          "b": [
+            2,
+            1
+          ],
+          "c": "new"
+        }
+      },
+      "json-null-target": {
+        "format": "json",
+        "from": "{\"a\":1}",
+        "to": "{\"a\":null}",
+        "error": "RFC 7396 cannot represent a null value",
+        "error_kind": "unrepresentable"
+      },
+      "json-null-in-array": {
+        "format": "json",
+        "from": "{\"a\":1}",
+        "to": "{\"a\":[1,null]}",
+        "error": "RFC 7396 cannot represent a null value",
+        "error_kind": "unrepresentable"
+      },
+      "yaml-null-target": {
+        "format": "yaml",
+        "from": "a: 1\n",
+        "to": "a: null\n",
+        "error": "RFC 7396 cannot represent a null value",
+        "error_kind": "unrepresentable"
+      }
+    }
+  },
+  "xml_excl_c14n": {
+    "merlin-c14n-two-09": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- everything -->\n              ancestor-or-self::bar:Something\n    ]\n</XPath>",
+      "canonical": "<bar:Something xmlns:bar=\"http://example.org/bar\">\n     <foo:Something xmlns:foo=\"http://example.org/foo\">\n        <bar:Something>\n           <foo:Something>\n             <baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-10": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only text, elements or directly-used namespace nodes -->\n              ancestor-or-self::bar:Something  and\n              ((name() != \"bar\") or parent::bar:Something)  and\n              ((name() != \"foo\") or parent::foo:Something)  and\n              ((name() != \"baz\") or parent::baz:Something)  and\n              ((name() != \"\") or self::text())\n    ]\n</XPath>",
+      "canonical": "<bar:Something xmlns:bar=\"http://example.org/bar\">\n     <foo:Something xmlns:foo=\"http://example.org/foo\">\n        <bar:Something>\n           <foo:Something>\n             <baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-11": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only text, elements or directly-used namespace nodes -->\n              ancestor-or-self::bar:Something  and\n              (self::text()  or\n               (namespace-uri() != \"\")  or\n               (string(self::node()) = namespace-uri(parent::node())))\n    ]\n</XPath>",
+      "canonical": "<bar:Something xmlns:bar=\"http://example.org/bar\">\n     <foo:Something xmlns:foo=\"http://example.org/foo\">\n        <bar:Something>\n           <foo:Something>\n             <baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-12": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only text, elements, or directly-used namespace nodes but not foo:Something -->\n              ancestor-or-self::bar:Something  and\n              not (self::foo:Something)  and\n              (self::text()  or\n               (namespace-uri() != \"\")  or\n               (string(self::node()) = namespace-uri(parent::node())))\n    ]\n</XPath>",
+      "canonical": "<bar:Something xmlns:bar=\"http://example.org/bar\">\n     \n        <bar:Something>\n           \n             <baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something>\n           \n        </bar:Something>\n     \n  </bar:Something>"
+    },
+    "merlin-c14n-two-13": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- no namespace nodes; I am not in my parent's namespace axis -->\n              ancestor-or-self::bar:Something  and\n              (count(parent::node()/namespace::*)  !=\n               count(parent::node()/namespace::* | self::node()))\n    ]\n</XPath>",
+      "canonical": "<bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-14": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- no namespace nodes; I am text or have nonempty namespace URI -->\n              ancestor-or-self::bar:Something  and\n              (self::text()  or\n               (namespace-uri() != \"\"))\n    ]\n</XPath>",
+      "canonical": "<bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-15": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only namespace nodes -->\n              ancestor-or-self::bar:Something  and\n              (count(parent::node()/namespace::*)  =\n               count(parent::node()/namespace::* | self::node()))\n    ]\n</XPath>",
+      "canonical": ""
+    },
+    "merlin-c14n-two-16": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only directly-used namespace nodes -->\n              ancestor-or-self::bar:Something  and\n              (string(self::node()) = namespace-uri(parent::node()))\n    ]\n</XPath>",
+      "canonical": ""
+    },
+    "merlin-c14n-two-17": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- no namespace nodes but the default on alternate elements -->\n              ancestor-or-self::bar:Something  and\n              (self::text()  or\n               (namespace-uri() != \"\")  or\n               ((name() = \"\")  and\n                ((count(ancestor-or-self::node()) mod 2) = 1)))\n    ]\n</XPath>",
+      "canonical": "<bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-18": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- everything -->\n              ancestor-or-self::bar:Something\n    ]\n</XPath>",
+      "canonical": "<bar:Something xmlns=\"http://example.org/\" xmlns:bar=\"http://example.org/bar\">\n     <foo:Something xmlns:foo=\"http://example.org/foo\">\n        <bar:Something>\n           <foo:Something>\n             <baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-19": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only text, elements or directly-used namespace nodes -->\n              ancestor-or-self::bar:Something  and\n              ((name() != \"bar\") or parent::bar:Something)  and\n              ((name() != \"foo\") or parent::foo:Something)  and\n              ((name() != \"baz\") or parent::baz:Something)  and\n              ((name() != \"\") or self::text())\n    ]\n</XPath>",
+      "canonical": "<bar:Something xmlns:bar=\"http://example.org/bar\">\n     <foo:Something xmlns:foo=\"http://example.org/foo\">\n        <bar:Something>\n           <foo:Something>\n             <baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-20": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only text, elements or directly-used namespace nodes -->\n              ancestor-or-self::bar:Something  and\n              (self::text()  or\n               (namespace-uri() != \"\")  or\n               (string(self::node()) = namespace-uri(parent::node())))\n    ]\n</XPath>",
+      "canonical": "<bar:Something xmlns:bar=\"http://example.org/bar\">\n     <foo:Something xmlns:foo=\"http://example.org/foo\">\n        <bar:Something>\n           <foo:Something>\n             <baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-21": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only text, elements, or directly-used namespace nodes but not foo:Something -->\n              ancestor-or-self::bar:Something  and\n              not (self::foo:Something)  and\n              (self::text()  or\n               (namespace-uri() != \"\")  or\n               (string(self::node()) = namespace-uri(parent::node())))\n    ]\n</XPath>",
+      "canonical": "<bar:Something xmlns:bar=\"http://example.org/bar\">\n     \n        <bar:Something>\n           \n             <baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something>\n           \n        </bar:Something>\n     \n  </bar:Something>"
+    },
+    "merlin-c14n-two-22": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- no namespace nodes; I am not in my parent's namespace axis -->\n              ancestor-or-self::bar:Something  and\n              (count(parent::node()/namespace::*)  !=\n               count(parent::node()/namespace::* | self::node()))\n    ]\n</XPath>",
+      "canonical": "<bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-23": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- no namespace nodes; I am text or have nonempty namespace URI -->\n              ancestor-or-self::bar:Something  and\n              (self::text()  or\n               (namespace-uri() != \"\"))\n    ]\n</XPath>",
+      "canonical": "<bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "merlin-c14n-two-24": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only namespace nodes -->\n              ancestor-or-self::bar:Something  and\n              (count(parent::node()/namespace::*)  =\n               count(parent::node()/namespace::* | self::node()))\n    ]\n</XPath>",
+      "canonical": " xmlns=\"http://example.org/\" xmlns=\"http://example.org/\" xmlns=\"http://example.org/\" xmlns=\"http://example.org/\" xmlns=\"http://example.org/\""
+    },
+    "merlin-c14n-two-25": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- only directly-used namespace nodes -->\n              ancestor-or-self::bar:Something  and\n              (string(self::node()) = namespace-uri(parent::node()))\n    ]\n</XPath>",
+      "canonical": ""
+    },
+    "merlin-c14n-two-26": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "xpath": "<?xml version=\"1.0\"?>\n<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xml:lang=\"en-ie\">\n    (//. | //@* | //namespace::*) \n    [ \n              <!-- no namespace nodes but the default on alternate elements -->\n              ancestor-or-self::bar:Something  and\n              (self::text()  or\n               (namespace-uri() != \"\")  or\n               ((name() = \"\")  and\n                ((count(ancestor-or-self::node()) mod 2) = 1)))\n    ]\n</XPath>",
+      "canonical": "<bar:Something>\n     <foo:Something xmlns=\"http://example.org/\">\n        <bar:Something xmlns=\"\">\n           <foo:Something xmlns=\"http://example.org/\">\n             <baz:Something xmlns=\"\"></baz:Something>\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>"
+    },
+    "test-0": {
+      "input": "<!DOCTYPE doc [<!ATTLIST e9 attr CDATA \"default\">]>\n<doc xmlns:foo=\"http://www.bar.org\" xml:base=\"http://www.example.org/2002/\">\n   <e1   />\n   <e2   ></e2>\n   <e3    name = \"elem3\"   id=\"elem3\"    />\n   <e4    name=\"elem4\"   id=\"elem4\"    ></e4>\n   <e5 a:attr=\"out\" b:attr=\"sorted\" attr2=\"all\" attr=\"I'm\"\n       xmlns:b=\"http://www.ietf.org\"\n       xmlns:a=\"http://www.w3.org\"\n       xmlns=\"http://example.org\"/>\n   <e6 xmlns=\"\" test=\"../baz\" xmlns:a=\"http://www.w3.org\">\n       <e7 xmlns=\"http://www.ietf.org\">\n           <e8 xmlns=\"\" xmlns:a=\"http://www.w3.org\" a:foo=\"bar\">\n               <e9 xmlns=\"\" xmlns:a=\"http://www.ietf.org\"/>\n           </e8>\n       </e7>\n   </e6>\n</doc>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath>\n(//. | //@* | //namespace::*)[ancestor-or-self::e6] \n</XPath>",
+      "canonical": "<e6 test=\"../baz\">\n       <e7 xmlns=\"http://www.ietf.org\">\n           <e8 xmlns=\"\" xmlns:a=\"http://www.w3.org\" a:foo=\"bar\">\n               <e9 attr=\"default\"></e9>\n           </e8>\n       </e7>\n   </e6>"
+    },
+    "test-1": {
+      "input": "<!DOCTYPE doc [<!ATTLIST e9 attr CDATA \"default\">]>\n<doc xmlns:foo=\"http://www.bar.org\" xml:base=\"http://www.example.org/2002/\">\n   <e1   />\n   <e2   ></e2>\n   <e3    name = \"elem3\"   id=\"elem3\"    />\n   <e4    name=\"elem4\"   id=\"elem4\"    ></e4>\n   <e5 a:attr=\"out\" b:attr=\"sorted\" attr2=\"all\" attr=\"I'm\"\n       xmlns:b=\"http://www.ietf.org\"\n       xmlns:a=\"http://www.w3.org\"\n       xmlns=\"http://example.org\"/>\n   <e6 xmlns=\"\" test=\"../baz\" xmlns:a=\"http://www.w3.org\">\n       <e7 xmlns=\"http://www.ietf.org\">\n           <e8 xmlns=\"\" xmlns:a=\"http://www.w3.org\" a:foo=\"bar\">\n               <e9 xmlns=\"\" xmlns:a=\"http://www.ietf.org\"/>\n           </e8>\n       </e7>\n   </e6>\n</doc>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "a"
+      ],
+      "xpath": "<XPath>\n(//. | //@* | //namespace::*)[ancestor-or-self::e6] \n</XPath>",
+      "canonical": "<e6 xmlns:a=\"http://www.w3.org\" test=\"../baz\">\n       <e7 xmlns=\"http://www.ietf.org\">\n           <e8 xmlns=\"\" a:foo=\"bar\">\n               <e9 xmlns:a=\"http://www.ietf.org\" attr=\"default\"></e9>\n           </e8>\n       </e7>\n   </e6>"
+    },
+    "test-2": {
+      "input": "<?xml version=\"1.0\"?>\n<Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\">\n  <SignedInfo>\n    <ds:CanonicalizationMethod xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\" Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>\n    <SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"/>\n    <Reference URI=\"#ndid:1234-5678-0987\">\n      <Transforms>\n        <Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>\n      </Transforms>\n      <DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"/>\n      <DigestValue>sj1VXDB2VMCU5qmva2OtDw3kKOs=</DigestValue>\n    </Reference>\n  </SignedInfo>\n  <SignatureValue>...</SignatureValue>\n  <KeyInfo>\n    <X509Data>\n      <X509Certificate>...</X509Certificate>\n    </X509Data>\n  </KeyInfo>\n</Signature>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\">\n(//. | //@* | //namespace::*)\n[\n    ancestor-or-self::ds:SignedInfo\n] \n</XPath>",
+      "canonical": "<SignedInfo xmlns=\"http://www.w3.org/2000/09/xmldsig#\">\n    <ds:CanonicalizationMethod xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\" Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"></ds:CanonicalizationMethod>\n    <SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"></SignatureMethod>\n    <Reference URI=\"#ndid:1234-5678-0987\">\n      <Transforms>\n        <Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"></Transform>\n      </Transforms>\n      <DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"></DigestMethod>\n      <DigestValue>sj1VXDB2VMCU5qmva2OtDw3kKOs=</DigestValue>\n    </Reference>\n  </SignedInfo>"
+    },
+    "visibly-utilized": {
+      "input": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><a:x b:y=\"1\"/></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r><a:x xmlns:a=\"urn:a\" xmlns:b=\"urn:b\" b:y=\"1\"></a:x></r>"
+    },
+    "default-unprefixed": {
+      "input": "<r xmlns=\"urn:d\"><c/></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r xmlns=\"urn:d\"><c></c></r>"
+    },
+    "default-not-prefixed": {
+      "input": "<a:r xmlns:a=\"urn:a\" xmlns=\"urn:d\"><a:c/></a:r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<a:r xmlns:a=\"urn:a\"><a:c></a:c></a:r>"
+    },
+    "inclusive-prefix-list": {
+      "input": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><x/></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "a"
+      ],
+      "canonical": "<r xmlns:a=\"urn:a\"><x></x></r>"
+    },
+    "inclusive-default": {
+      "input": "<a:r xmlns:a=\"urn:a\" xmlns=\"urn:d\"><a:c/></a:r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "canonical": "<a:r xmlns=\"urn:d\" xmlns:a=\"urn:a\"><a:c></a:c></a:r>"
+    },
+    "undeclare-redeclare": {
+      "input": "<r xmlns=\"urn:d\"><c xmlns=\"\"><d xmlns=\"urn:d\"/></c></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r xmlns=\"urn:d\"><c xmlns=\"\"><d xmlns=\"urn:d\"></d></c></r>"
+    },
+    "with-comments": {
+      "input": "<r><!-- c -->x</r>",
+      "with_comments": true,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r><!-- c -->x</r>"
+    },
+    "comments-dropped": {
+      "input": "<r><!-- c -->x</r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r>x</r>"
+    },
+    "nested-comment": {
+      "input": "<r><a><!-- c --></a></r>",
+      "with_comments": true,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r><a><!-- c --></a></r>"
+    },
+    "trailing-colon-prefix": {
+      "input": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><x/></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "a:"
+      ],
+      "canonical": "<r xmlns:a=\"urn:a\"><x></x></r>"
+    },
+    "unused-prefix": {
+      "input": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><x/></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "nosuch"
+      ],
+      "canonical": "<r><x></x></r>"
+    },
+    "space-token-prefix": {
+      "input": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><x/></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "a b"
+      ],
+      "canonical": "<r><x></x></r>"
+    },
+    "two-prefixes": {
+      "input": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><x/></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "a",
+        "b"
+      ],
+      "canonical": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><x></x></r>"
+    },
+    "superfluous-empty-default": {
+      "input": "<root><e xmlns=\"\"/></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<root><e></e></root>"
+    },
+    "doc-comments-order": {
+      "input": "<!--a--><r><!-- in -->x</r><!--z-->",
+      "with_comments": true,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r><!-- in -->x</r>\n<!--a-->\n\n<!--z-->\n"
+    },
+    "doc-pi-order": {
+      "input": "<?p1 d?><r>x</r><?p2 e?>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r>x</r>\n<?p1 d?>\n\n<?p2 e?>\n"
+    },
+    "doc-comment-dropped": {
+      "input": "<!--a--><r>x</r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r>x</r>"
+    },
+    "subset-prefixed": {
+      "input": "<root xmlns:x=\"urn:x\"><a/><x:b><x:c/></x:b><x:d/></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath xmlns:x=\"urn:x\">(//. | //@* | //namespace::*)[ancestor-or-self::x:b]</XPath>",
+      "canonical": "<x:b xmlns:x=\"urn:x\"><x:c></x:c></x:b>"
+    },
+    "subset-singlequote-wrapper": {
+      "input": "<root xmlns:x=\"urn:x\"><a/><x:b><x:c/></x:b><x:d/></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath xmlns:x='urn:x'>(//. | //@* | //namespace::*)[ancestor-or-self::x:b]</XPath>",
+      "canonical": "<x:b xmlns:x=\"urn:x\"><x:c></x:c></x:b>"
+    },
+    "subset-predicate-text": {
+      "input": "<root><keep>1</keep><drop>2</drop></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[self::text() and parent::keep]</XPath>",
+      "canonical": "1"
+    },
+    "subset-xml-attr-drop": {
+      "input": "<doc xml:base=\"http://example.org/\" xml:lang=\"en\"><e6><x/></e6></doc>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[ancestor-or-self::e6]</XPath>",
+      "canonical": "<e6><x></x></e6>"
+    },
+    "subset-comments": {
+      "input": "<r><!-- c -->x</r>",
+      "with_comments": true,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[ancestor-or-self::r]</XPath>",
+      "canonical": "<r><!-- c -->x</r>"
+    },
+    "subset-generic-path": {
+      "input": "<root><a>1</a><b>2</b></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "//b",
+      "canonical": "<b>2</b>"
+    },
+    "subset-generic-none": {
+      "input": "<root><a>1</a><b>2</b></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "//nonexistent",
+      "canonical": "<root><a>1</a><b>2</b></root>"
+    },
+    "relative-uri-error": {
+      "input": "<root xmlns:bad=\"relative/uri\"/>",
+      "with_comments": false,
+      "error": true
+    },
+    "relative-uri-subset-error": {
+      "input": "<root xmlns:bad=\"relative/uri\"/>",
+      "with_comments": false,
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[ancestor-or-self::root]</XPath>",
+      "error": true
+    },
+    "predicate-parse-error": {
+      "input": "<r><a/></r>",
+      "with_comments": false,
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[self::text(]</XPath>",
+      "error": true
+    },
+    "predicate-function-error": {
+      "input": "<r><a/></r>",
+      "with_comments": false,
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[foo()]</XPath>",
+      "error": true
+    },
+    "dtd-default-attribute": {
+      "input": "<!DOCTYPE doc [<!ATTLIST e attr CDATA \"default\">]>\n<doc><e/></doc>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<doc><e attr=\"default\"></e></doc>"
+    },
+    "cdata-to-text": {
+      "input": "<r><![CDATA[1 < 2 & 3]]></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r>1 &lt; 2 &amp; 3</r>"
+    },
+    "pi-inside-root": {
+      "input": "<r><?pi data?>x</r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r><?pi data?>x</r>"
+    },
+    "attribute-escaping": {
+      "input": "<r a=\"&quot;&amp;&lt;&#9;&#10;&#13;\"/>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r a=\"&quot;&amp;&lt;&#x9;&#xA;&#xD;\"></r>"
+    },
+    "text-escaping": {
+      "input": "<r>a &amp; b &lt; c &gt; d &#13;</r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r>a &amp; b &lt; c &gt; d &#xD;</r>"
+    },
+    "prefix-undeclaration-subset": {
+      "input": "<r xmlns=\"urn:d\"><c xmlns=\"\"><d xmlns=\"urn:d\"/></c></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[ancestor-or-self::d]</XPath>",
+      "canonical": "<r xmlns=\"urn:d\"><c xmlns=\"\"><d xmlns=\"urn:d\"></d></c></r>"
+    },
+    "pi-leading-whitespace": {
+      "input": "<r><?pi   spaced  ?>x</r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r><?pi spaced  ?>x</r>"
+    },
+    "pi-whitespace-only-data": {
+      "input": "<r><?pi   ?>x</r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r><?pi?>x</r>"
+    },
+    "pi-no-data": {
+      "input": "<r><?pi?></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<r><?pi?></r>"
+    },
+    "subset-pi-whitespace": {
+      "input": "<r><?pi   data  ?>x</r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[ancestor-or-self::r]</XPath>",
+      "canonical": "<r><?pi data  ?>x</r>"
+    },
+    "merlin-pred-not-text-comment": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\">(//. | //@* | //namespace::*) [ancestor-or-self::bar:Something and not(self::text()) and not(self::comment())]</XPath>",
+      "canonical": "<bar:Something xmlns:bar=\"http://example.org/bar\"><foo:Something xmlns:foo=\"http://example.org/foo\"><bar:Something><foo:Something><baz:Something xmlns:baz=\"http://example.org/baz\"></baz:Something></foo:Something></bar:Something></foo:Something></bar:Something>"
+    },
+    "merlin-pred-self-text": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\">(//. | //@* | //namespace::*) [ancestor-or-self::bar:Something and self::text()]</XPath>",
+      "canonical": "\n     \n        \n           \n             \n           \n        \n     \n  "
+    },
+    "merlin-pred-child-count": {
+      "input": "<?xml version=\"1.0\"?>\n<foo:Root xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\" xmlns=\"http://example.org/\" xml:lang=\"en-ie\">\n  <bar:Something>\n     <foo:Something>\n        <bar:Something>\n           <foo:Something>\n             <baz:Something />\n           </foo:Something>\n        </bar:Something>\n     </foo:Something>\n  </bar:Something>\n</foo:Root>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath xmlns:bar=\"http://example.org/bar\" xmlns:baz=\"http://example.org/baz\" xmlns:foo=\"http://example.org/foo\">(//. | //@* | //namespace::*) [ancestor-or-self::bar:Something and (count(child::*) = 1)]</XPath>",
+      "canonical": ""
+    },
+    "ns-rebind": {
+      "input": "<a:r xmlns:a=\"urn:a\"><a:c xmlns:a=\"urn:b\"><a:d xmlns:a=\"urn:a\"/></a:c></a:r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "canonical": "<a:r xmlns:a=\"urn:a\"><a:c xmlns:a=\"urn:b\"><a:d xmlns:a=\"urn:a\"></a:d></a:c></a:r>"
+    },
+    "ns-rebind-default": {
+      "input": "<a:r xmlns:a=\"urn:a\"><a:c xmlns:a=\"urn:b\"><a:d xmlns:a=\"urn:a\"/></a:c></a:r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "#default"
+      ],
+      "canonical": "<a:r xmlns:a=\"urn:a\"><a:c xmlns:a=\"urn:b\"><a:d xmlns:a=\"urn:a\"></a:d></a:c></a:r>"
+    },
+    "ns-rebind-prefix-list": {
+      "input": "<a:r xmlns:a=\"urn:a\"><a:c xmlns:a=\"urn:b\"><a:d xmlns:a=\"urn:a\"/></a:c></a:r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "a"
+      ],
+      "canonical": "<a:r xmlns:a=\"urn:a\"><a:c xmlns:a=\"urn:b\"><a:d xmlns:a=\"urn:a\"></a:d></a:c></a:r>"
+    },
+    "ns-defaults-prefix-list": {
+      "input": "<r xmlns=\"urn:d\"><c xmlns=\"\"><d xmlns=\"urn:d\"><e xmlns=\"\"/></d></c></r>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [
+        "a"
+      ],
+      "canonical": "<r xmlns=\"urn:d\"><c xmlns=\"\"><d xmlns=\"urn:d\"><e xmlns=\"\"></e></d></c></r>"
+    },
+    "generic-position-item": {
+      "input": "<root><a id=\"1\"><b id=\"2\">t</b></a><c id=\"3\"/><a id=\"4\"><b>u</b></a></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "/root/item[1]",
+      "canonical": "<root><a id=\"1\"><b id=\"2\">t</b></a><c id=\"3\"></c><a id=\"4\"><b>u</b></a></root>"
+    },
+    "generic-attribute-value": {
+      "input": "<root><item a=\"1\">x</item><item a=\"2\">y</item><item>z</item></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "//item[@a='2']",
+      "canonical": "<item a=\"2\">y</item>"
+    },
+    "generic-attribute-step": {
+      "input": "<root><a id=\"1\"><b id=\"2\">t</b></a><c id=\"3\"/><a id=\"4\"><b>u</b></a></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "//a/@id",
+      "canonical": " id=\"1\" id=\"4\""
+    },
+    "generic-attribute-union": {
+      "input": "<root><a id=\"1\"><b id=\"2\">t</b></a><c id=\"3\"/><a id=\"4\"><b>u</b></a></root>",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "//@id | //c",
+      "canonical": " id=\"1\" id=\"2\"<c id=\"3\"></c> id=\"4\""
+    },
+    "dtd-attribute-predicate": {
+      "input": "<!DOCTYPE doc [<!ATTLIST e9 attr CDATA \"default\">]>\n<doc xmlns:foo=\"http://www.bar.org\" xml:base=\"http://www.example.org/2002/\">\n   <e1   />\n   <e2   ></e2>\n   <e3    name = \"elem3\"   id=\"elem3\"    />\n   <e4    name=\"elem4\"   id=\"elem4\"    ></e4>\n   <e5 a:attr=\"out\" b:attr=\"sorted\" attr2=\"all\" attr=\"I'm\"\n       xmlns:b=\"http://www.ietf.org\"\n       xmlns:a=\"http://www.w3.org\"\n       xmlns=\"http://example.org\"/>\n   <e6 xmlns=\"\" test=\"../baz\" xmlns:a=\"http://www.w3.org\">\n       <e7 xmlns=\"http://www.ietf.org\">\n           <e8 xmlns=\"\" xmlns:a=\"http://www.w3.org\" a:foo=\"bar\">\n               <e9 xmlns=\"\" xmlns:a=\"http://www.ietf.org\"/>\n           </e8>\n       </e7>\n   </e6>\n</doc>\n",
+      "with_comments": false,
+      "inclusive_ns_prefixes": [],
+      "xpath": "<XPath>(//. | //@* | //namespace::*)[ancestor-or-self::e9 and name() != \"\"]</XPath>",
+      "canonical": "<e9 attr=\"default\"></e9>"
+    }
+  },
+  "xml_c14n_subset": {
+    "single-element": {
+      "input": "<root><a>1</a><b>2</b></root>",
+      "xpath": "//b",
+      "with_comments": false,
+      "canonical": "<b>2</b>"
+    },
+    "absolute-path": {
+      "input": "<root><a>1</a><b>2</b></root>",
+      "xpath": "/root/b",
+      "with_comments": false,
+      "canonical": "<b>2</b>"
+    },
+    "multiple-elements": {
+      "input": "<root><item>a</item><item>b</item></root>",
+      "xpath": "//item",
+      "with_comments": false,
+      "canonical": "<item>a</item><item>b</item>"
+    },
+    "wildcard": {
+      "input": "<root><a>1</a><b>2</b></root>",
+      "xpath": "/*",
+      "with_comments": false,
+      "canonical": "<root><a>1</a><b>2</b></root>"
+    },
+    "nested": {
+      "input": "<root><a><b><c>text</c></b></a></root>",
+      "xpath": "//c",
+      "with_comments": false,
+      "canonical": "<c>text</c>"
+    },
+    "ns-child": {
+      "input": "<root xmlns:ns=\"http://example.com\"><ns:child>text</ns:child></root>",
+      "xpath": "//ns:child",
+      "with_comments": false,
+      "canonical": "<ns:child xmlns:ns=\"http://example.com\">text</ns:child>"
+    },
+    "position": {
+      "input": "<root><item>first</item><item>second</item><item>third</item></root>",
+      "xpath": "//item[1]",
+      "with_comments": false,
+      "canonical": "<item>first</item>"
+    },
+    "attr-exists": {
+      "input": "<root><item selected=\"yes\">a</item><item>b</item></root>",
+      "xpath": "//item[@selected]",
+      "with_comments": false,
+      "canonical": "<item selected=\"yes\">a</item>"
+    },
+    "attr-value": {
+      "input": "<root><item type=\"a\">1</item><item type=\"b\">2</item></root>",
+      "xpath": "//item[@type='a']",
+      "with_comments": false,
+      "canonical": "<item type=\"a\">1</item>"
+    },
+    "union": {
+      "input": "<root><a>1</a><b>2</b><c>3</c></root>",
+      "xpath": "//a | //c",
+      "with_comments": false,
+      "canonical": "<a>1</a><c>3</c>"
+    },
+    "match-root": {
+      "input": "<root><a>1</a></root>",
+      "xpath": "/root",
+      "with_comments": false,
+      "canonical": "<root><a>1</a></root>"
+    },
+    "match-nothing": {
+      "input": "<root><a>1</a></root>",
+      "xpath": "//nonexistent",
+      "with_comments": false,
+      "canonical": "<root><a>1</a></root>"
+    },
+    "comment-excluded": {
+      "input": "<root><!-- comment --><a>text</a></root>",
+      "xpath": "//a",
+      "with_comments": false,
+      "canonical": "<a>text</a>"
+    },
+    "comment-included": {
+      "input": "<root><a><!-- inner -->text</a></root>",
+      "xpath": "//a",
+      "with_comments": true,
+      "canonical": "<a><!-- inner -->text</a>"
+    },
+    "owner-element": {
+      "input": "<root><x id=\"1\">t</x><y/></root>",
+      "xpath": "/root/x/@id/..",
+      "with_comments": false,
+      "canonical": "<x id=\"1\">t</x>"
+    },
+    "self-step": {
+      "input": "<root><x id=\"1\">t</x><y/></root>",
+      "xpath": "/root/x/./@id/..",
+      "with_comments": false,
+      "canonical": "<x id=\"1\">t</x>"
+    },
+    "parent-after-attribute": {
+      "input": "<root><a><b id=\"1\">t</b></a><c/></root>",
+      "xpath": "//b/@id/..",
+      "with_comments": false,
+      "canonical": "<b id=\"1\">t</b>"
+    },
+    "bare-attribute": {
+      "input": "<root><x id=\"1\">t</x></root>",
+      "xpath": "//@id",
+      "with_comments": false,
+      "canonical": " id=\"1\""
+    },
+    "narrow-widen": {
+      "input": "<root><x id=\"1\">t</x><x>y</x></root>",
+      "xpath": "/root/x/@id/..",
+      "with_comments": false,
+      "canonical": "<x id=\"1\">t</x>"
+    },
+    "parent-nested": {
+      "input": "<root><a><b id=\"1\">t</b></a></root>",
+      "xpath": "/root/a/b/..",
+      "with_comments": false,
+      "canonical": "<a><b id=\"1\">t</b></a>"
+    },
+    "parent-position": {
+      "input": "<root><x id=\"1\">t</x><x id=\"2\">u</x></root>",
+      "xpath": "/root/x[2]/..",
+      "with_comments": false,
+      "canonical": "<root><x id=\"1\">t</x><x id=\"2\">u</x></root>"
+    },
+    "parent-of-root": {
+      "input": "<root><a/></root>",
+      "xpath": "/root/..",
+      "with_comments": false,
+      "canonical": "<root><a></a></root>"
+    },
+    "inherit-lang": {
+      "input": "<a xml:lang=\"en\"><b><c>t</c></b></a>",
+      "xpath": "//c",
+      "with_comments": false,
+      "canonical": "<c xml:lang=\"en\">t</c>"
+    },
+    "inherit-lang-override": {
+      "input": "<a xml:lang=\"en\"><b xml:lang=\"fr\"><c>t</c></b></a>",
+      "xpath": "//c",
+      "with_comments": false,
+      "canonical": "<c xml:lang=\"fr\">t</c>"
+    },
+    "inherit-lang-space": {
+      "input": "<a xml:lang=\"en\" xml:space=\"preserve\"><b>x</b></a>",
+      "xpath": "//b",
+      "with_comments": false,
+      "canonical": "<b xml:lang=\"en\" xml:space=\"preserve\">x</b>"
+    },
+    "base-single": {
+      "input": "<a xml:base=\"http://example.org/\"><b>t</b></a>",
+      "xpath": "//b",
+      "with_comments": false,
+      "canonical": "<b xml:base=\"http://example.org/\">t</b>"
+    },
+    "base-join": {
+      "input": "<a xml:base=\"http://example.org/a/\"><c xml:base=\"b/\"><d>t</d></c></a>",
+      "xpath": "//d",
+      "with_comments": false,
+      "canonical": "<d xml:base=\"http://example.org/a/b/\">t</d>"
+    },
+    "base-dotdot": {
+      "input": "<a xml:base=\"http://example.org/a/\"><c xml:base=\"../b\"><d>t</d></c></a>",
+      "xpath": "//d",
+      "with_comments": false,
+      "canonical": "<d xml:base=\"http://example.org/b\">t</d>"
+    },
+    "base-abs-ref": {
+      "input": "<a xml:base=\"http://example.org/a/\"><c xml:base=\"/abs/x\"><d>t</d></c></a>",
+      "xpath": "//d",
+      "with_comments": false,
+      "canonical": "<d xml:base=\"http://example.org/abs/x\">t</d>"
+    },
+    "base-scheme-ref": {
+      "input": "<a xml:base=\"http://example.org/a/\"><c xml:base=\"http://other.org/z\"><d>t</d></c></a>",
+      "xpath": "//d",
+      "with_comments": false,
+      "canonical": "<d xml:base=\"/z\">t</d>"
+    },
+    "base-own-kept": {
+      "input": "<a xml:base=\"http://example.org/\"><b xml:base=\"sub/x\">t</b></a>",
+      "xpath": "//b",
+      "with_comments": false,
+      "canonical": "<b xml:base=\"sub/x\">t</b>"
+    },
+    "relative-uri-error": {
+      "input": "<root xmlns:bad=\"relative/uri\"><b/></root>",
+      "xpath": "//b",
+      "with_comments": false,
+      "error": true
+    },
+    "base-dotdot-join": {
+      "input": "<a xml:base=\"http://example.org/a/b/\"><c xml:base=\"../../d\"><d>t</d></c></a>",
+      "xpath": "//d",
+      "with_comments": false,
+      "canonical": "<d xml:base=\"http://example.org/d\">t</d>"
+    },
+    "base-authority-ref": {
+      "input": "<a xml:base=\"http://example.org/a/b/\"><c xml:base=\"//other.org/x\"><d>t</d></c></a>",
+      "xpath": "//d",
+      "with_comments": false,
+      "canonical": "<d xml:base=\"http://other.org/x\">t</d>"
+    },
+    "base-query-ref": {
+      "input": "<a xml:base=\"http://example.org/a/b/\"><c xml:base=\"?q=1\"><d>t</d></c></a>",
+      "xpath": "//d",
+      "with_comments": false,
+      "canonical": "<d xml:base=\"http://example.org/a/b/?q=1\">t</d>"
+    },
+    "base-empty-ref": {
+      "input": "<a xml:base=\"http://example.org/a/b/\"><c xml:base=\"\"><d>t</d></c></a>",
+      "xpath": "//d",
+      "with_comments": false,
+      "canonical": "<d xml:base=\"http://example.org/a/b/\">t</d>"
+    },
+    "comment-after-child": {
+      "input": "<root><a/><!-- after --></root>",
+      "xpath": "//a",
+      "with_comments": true,
+      "canonical": "<a></a>"
+    },
+    "xpath-second-item": {
+      "input": "<root><a id=\"1\"><b id=\"2\">t</b></a><c id=\"3\"/><a id=\"4\"><b>u</b></a></root>",
+      "xpath": "/root/item[1]",
+      "with_comments": false,
+      "canonical": "<root><a id=\"1\"><b id=\"2\">t</b></a><c id=\"3\"></c><a id=\"4\"><b>u</b></a></root>"
+    },
+    "xpath-attribute-value": {
+      "input": "<root><item a=\"1\">x</item><item a=\"2\">y</item><item>z</item></root>",
+      "xpath": "//item[@a='2']",
+      "with_comments": false,
+      "canonical": "<item a=\"2\">y</item>"
+    },
+    "xpath-attribute-step": {
+      "input": "<root><a id=\"1\"><b id=\"2\">t</b></a><c id=\"3\"/><a id=\"4\"><b>u</b></a></root>",
+      "xpath": "//a/@id",
+      "with_comments": false,
+      "canonical": " id=\"1\" id=\"4\""
+    },
+    "xpath-attribute-union": {
+      "input": "<root><a id=\"1\"><b id=\"2\">t</b></a><c id=\"3\"/><a id=\"4\"><b>u</b></a></root>",
+      "xpath": "//@id | //c",
+      "with_comments": false,
+      "canonical": " id=\"1\" id=\"2\"<c id=\"3\"></c> id=\"4\""
+    },
+    "xpath-wildcard-children": {
+      "input": "<root><item a=\"1\">x</item><item a=\"2\">y</item><item>z</item></root>",
+      "xpath": "/*/*",
+      "with_comments": false,
+      "canonical": "<item a=\"1\">x</item><item a=\"2\">y</item><item>z</item>"
+    }
   }
 }
