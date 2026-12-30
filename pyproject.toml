@@ -6,14 +6,15 @@ build-backend = "maturin"
 name = "moxml-canon"
 version = "0.1.0"
 description = "Canonical forms, canonical digests and canonical-equivalence comparison for XML, JSON, YAML and HTML — the Python runtime of canon (PyO3 bindings over canon-rs)"
+readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 keywords = ["xml", "json", "yaml", "html", "canonicalization", "c14n", "jcs", "diff", "canon"]
 classifiers = [
   "Programming Language :: Rust",
   "Programming Language :: Python :: Implementation :: CPython",
+  "Topic :: Text Processing :: Markup",
   "Topic :: Text Processing :: Markup :: XML",
-  "Topic :: Text Processing :: Markup :: YAML",
 ]
 
 [project.urls]
