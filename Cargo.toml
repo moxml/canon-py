@@ -18,7 +18,7 @@ crate-type = ["cdylib"]
 # per language. The vendored feature compiles libleptris and libyeptris
 # from their bundled sources, so the wheels carry the engines and the
 # user has nothing to install.
-canon-rs = { version = "0.1.3", default-features = false, features = ["vendored"] }
+canon-rs = { version = "0.1.6", default-features = false, features = ["vendored"] }
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
 
 [profile.release]

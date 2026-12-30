@@ -4,11 +4,12 @@ The conformance tests drive every row of the canon-rs corpus through
 the bindings — the same canonical bytes, digests, equivalence answers
 and structured differences the Ruby canon gem and the Rust crate pin.
 The vendored dataset is a snapshot of moxml/canon-rs
-``tests/fixtures/{conformance,html_conformance}.json`` at 0.1.3 (the
-corpus itself is generated from the Ruby gem).
+``tests/fixtures/{conformance,html_conformance}.json`` (synced with
+canon-rs 0.1.6; the corpus itself is generated from the Ruby gem).
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,25 @@ def pairs(result):
 def test_version_is_exposed():
     assert canon.__version__ == canon.version()
     assert canon.__version__
+
+
+def test_type_markers_are_shipped():
+    package = Path(canon.__file__).parent
+    assert (package / "py.typed").is_file()
+    assert (package / "_native.pyi").is_file()
+
+
+def test_stub_declares_every_exported_name():
+    import ast
+
+    package = Path(canon.__file__).parent
+    stub = ast.parse((package / "_native.pyi").read_text(encoding="utf-8"))
+    declared = {
+        node.name
+        for node in stub.body
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+    }
+    assert declared >= set(canon.__all__)
 
 
 # -- XML C14N ----------------------------------------------------------
@@ -177,13 +197,20 @@ def test_digest_is_lowercase_sha256_hex():
 # -- HTML ---------------------------------------------------------------
 
 
+def is_xhtml_input(text):
+    """Ruby `HtmlFormatter.xhtml?`: XHTML input takes the XML lane."""
+    if "XHTML" in text or 'xmlns="http://www.w3.org/1999/xhtml"' in text:
+        return True
+    return re.search(r"xmlns:[A-Za-z0-9_]", text) is not None
+
+
 @pytest.mark.parametrize("name", HTML["html_canon"])
 def test_html_goldens(name):
     case = HTML["html_canon"][name]
     form = canon.canonical_form("html", case["input"])
     assert form == case["form"], name
     assert canon.ruby_canonical_form("html", case["input"]) == form, name
-    if name != "xhtml":
+    if not is_xhtml_input(case["input"]):
         assert canon.canonical_form("html4", case["input"]) == form, name
 
 
@@ -244,6 +271,16 @@ def test_structured_diff_goldens(section):
             (difference["path"], difference["code"])
             for difference in case["differences"]
         ], (section, name)
+
+
+def test_difference_missing_and_null_values_are_none():
+    first, second = canon.diff("json", '{"a":1}', '{"b":2}').differences
+    assert (first.value_a, first.value_b) == (1, None)
+    assert (second.value_a, second.value_b) == (None, 2)
+    assert first.to_dict()["value_b"] is None
+    (null_change,) = canon.diff("json", '{"a":null}', '{"a":1}').differences
+    assert null_change.value_a is None
+    assert null_change.value_b == 1
 
 
 def test_difference_carries_its_values_and_flags():

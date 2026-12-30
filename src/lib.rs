@@ -3,11 +3,15 @@
 //! A thin PyO3 shell over the [`canon_rs`] crate (canon-rs, published on
 //! crates.io): the canonical forms (Inclusive C14N 1.1 for XML, RFC 8785
 //! JCS for JSON, Psych-byte YAML, the HTML canonical form), the canonical
-//! SHA-256 digests and the canonical-equivalence comparison with
-//! structured differences live in Rust and are bound here, never
-//! re-ported. Every conversion is Python-object shaping; every failure
-//! is the contract's typed error raised as `ValueError`.
+//! SHA-256 digests, the canonical-equivalence comparison with structured
+//! differences, the standard patch formats (RFC 6902 JSON Patch, RFC 7396
+//! JSON Merge Patch, RFC 5261 XML Patch) and the structural three-way
+//! merge live in Rust and are bound here, never re-ported. Every
+//! conversion is Python-object shaping; every failure is the contract's
+//! typed error raised as `ValueError`.
 
+use canon_rs::merge::{merge as rs_merge, MergeResult as RsMergeResult};
+use canon_rs::patch::{self as rs_patch, PatchValue};
 use canon_rs::{
     canonical_bytes as rs_canonical_bytes, canonical_digest as rs_canonical_digest,
     canonical_form_with as rs_canonical_form_with, diff_with_profile, equivalent_with_profile,
@@ -63,7 +67,7 @@ fn content_text(input: &Bound<'_, PyAny>, name: &str) -> PyResult<String> {
 /// float/str, lists for sequences, dicts for mappings.
 fn diff_value(py: Python<'_>, value: &DiffValue) -> PyResult<Py<PyAny>> {
     match value {
-        DiffValue::Null => ().into_py_any(py),
+        DiffValue::Null => Ok(py.None()),
         DiffValue::Bool(b) => (*b).into_py_any(py),
         DiffValue::Int(i) => (*i).into_py_any(py),
         DiffValue::Float(f) => (*f).into_py_any(py),
@@ -96,8 +100,72 @@ fn diff_value(py: Python<'_>, value: &DiffValue) -> PyResult<Py<PyAny>> {
 fn optional_value(py: Python<'_>, value: Option<&DiffValue>) -> PyResult<Py<PyAny>> {
     match value {
         Some(value) => diff_value(py, value),
-        None => ().into_py_any(py),
+        None => Ok(py.None()),
     }
+}
+
+/// A patch-layer value as a Python object: null/bool/int/float/str,
+/// lists for sequences, dicts for mappings (a YAML non-string key uses
+/// its pointer-token spelling, matching canon-rs's JSON shape).
+fn patch_value(py: Python<'_>, value: &PatchValue) -> PyResult<Py<PyAny>> {
+    match value {
+        PatchValue::Null => Ok(py.None()),
+        PatchValue::Bool(b) => (*b).into_py_any(py),
+        PatchValue::Int(i) => (*i).into_py_any(py),
+        PatchValue::Float(f) => (*f).into_py_any(py),
+        PatchValue::String(s) | PatchValue::Date(s) | PatchValue::Symbol(s) => {
+            s.as_str().into_py_any(py)
+        }
+        PatchValue::Sequence(items) => {
+            let list = PyList::empty(py);
+            for item in items {
+                list.append(patch_value(py, item)?)?;
+            }
+            list.into_py_any(py)
+        }
+        PatchValue::Mapping(entries) => {
+            let dict = PyDict::new(py);
+            for (key, item) in entries {
+                let token = match key {
+                    PatchValue::String(text) => text.clone(),
+                    other => other.ruby_to_s(),
+                };
+                dict.set_item(token, patch_value(py, item)?)?;
+            }
+            dict.into_py_any(py)
+        }
+    }
+}
+
+fn optional_patch_value(py: Python<'_>, value: Option<&PatchValue>) -> PyResult<Py<PyAny>> {
+    match value {
+        Some(value) => patch_value(py, value),
+        None => Ok(py.None()),
+    }
+}
+
+/// A merge result as a Python dict: `merged`, `clean`, and `conflicts`
+/// (each `path`, `reason`, `base`, `ours`, `theirs`; absent values are
+/// `None`).
+fn merge_result<'py>(py: Python<'py>, result: &RsMergeResult) -> PyResult<Bound<'py, PyDict>> {
+    let dict = PyDict::new(py);
+    dict.set_item("merged", result.merged.as_str())?;
+    dict.set_item("clean", result.clean)?;
+    let conflicts = PyList::empty(py);
+    for conflict in &result.conflicts {
+        let entry = PyDict::new(py);
+        entry.set_item("path", conflict.path.as_str())?;
+        entry.set_item("reason", conflict.reason.as_str())?;
+        entry.set_item("base", optional_patch_value(py, conflict.base.as_ref())?)?;
+        entry.set_item("ours", optional_patch_value(py, conflict.ours.as_ref())?)?;
+        entry.set_item(
+            "theirs",
+            optional_patch_value(py, conflict.theirs.as_ref())?,
+        )?;
+        conflicts.append(entry)?;
+    }
+    dict.set_item("conflicts", conflicts)?;
+    Ok(dict)
 }
 
 /// One structured difference between two documents (Ruby Canon's
@@ -391,6 +459,89 @@ fn diff(
     comparison_result(py, result)
 }
 
+/// Generate a patch document taking `a` to `b` in `format` (`"json"`,
+/// `"yaml"` or `"xml"`): RFC 6902 JSON Patch operations as compact JSON
+/// text for JSON and YAML, an RFC 5261 `<diff>` document for XML.
+#[pyfunction]
+#[pyo3(signature = (a, b, *, format = "json"))]
+fn patch(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>, format: &str) -> PyResult<String> {
+    let from = content_text(a, "a")?;
+    let to = content_text(b, "b")?;
+    let generated = rs_patch::generate(&from, &to, format_from(format)?).map_err(canon_err)?;
+    generated.to_text(false).map_err(canon_err)
+}
+
+/// Apply a patch document to `doc` in `format` and return the patched
+/// document in the format's canonical form.
+///
+/// `patch` is a JSON operations document for JSON/YAML, or an RFC 5261
+/// `<diff>` document for XML.
+#[pyfunction]
+#[pyo3(signature = (doc, patch, *, format = "json"))]
+fn apply_patch(doc: &Bound<'_, PyAny>, patch: &Bound<'_, PyAny>, format: &str) -> PyResult<String> {
+    let document = content_text(doc, "doc")?;
+    let operations = content_text(patch, "patch")?;
+    rs_patch::apply(&document, &operations, format_from(format)?).map_err(canon_err)
+}
+
+/// Apply an RFC 7396 JSON Merge Patch to `target` in `format` and
+/// return the canonical form of the patched document.
+#[pyfunction]
+#[pyo3(signature = (target, patch, *, format = "json"))]
+fn merge_patch(
+    target: &Bound<'_, PyAny>,
+    patch: &Bound<'_, PyAny>,
+    format: &str,
+) -> PyResult<String> {
+    let target_text = content_text(target, "target")?;
+    let patch_text = content_text(patch, "patch")?;
+    rs_patch::merge_patch(&target_text, &patch_text, format_from(format)?).map_err(canon_err)
+}
+
+/// Generate the RFC 7396 merge patch taking `source` to `target` in
+/// `format`, as compact JSON text. Refuses a target carrying a `null`
+/// member (RFC 7396 cannot represent it: `null` is the delete operator).
+#[pyfunction]
+#[pyo3(signature = (source, target, *, format = "json"))]
+fn merge_generate(
+    source: &Bound<'_, PyAny>,
+    target: &Bound<'_, PyAny>,
+    format: &str,
+) -> PyResult<String> {
+    let from = content_text(source, "source")?;
+    let to = content_text(target, "target")?;
+    rs_patch::merge_generate(&from, &to, format_from(format)?)
+        .and_then(|value| value.to_json())
+        .map_err(canon_err)
+}
+
+/// Structurally merge `base`, `ours` and `theirs` in `format` (`"json"`
+/// or `"yaml"`; XML and HTML are refused).
+///
+/// Returns a dict: `merged` (the merged document in the format's
+/// canonical form), `clean` (True when there are no conflicts), and
+/// `conflicts` (a list of dicts with `path`, `reason`, `base`, `ours`,
+/// `theirs`; absent values are None; `reason` is one of `"value"`,
+/// `"add_add"`, `"modify_delete"`, `"sequence_overlap"`). On a
+/// conflicted merge the best-effort document keeps `ours` at each
+/// conflict and applies every non-conflicting `theirs` change.
+#[pyfunction]
+#[pyo3(signature = (base, ours, theirs, *, format = "json"))]
+fn merge<'py>(
+    py: Python<'py>,
+    base: &Bound<'_, PyAny>,
+    ours: &Bound<'_, PyAny>,
+    theirs: &Bound<'_, PyAny>,
+    format: &str,
+) -> PyResult<Bound<'py, PyDict>> {
+    let base_text = content_text(base, "base")?;
+    let ours_text = content_text(ours, "ours")?;
+    let theirs_text = content_text(theirs, "theirs")?;
+    let result =
+        rs_merge(format_from(format)?, &base_text, &ours_text, &theirs_text).map_err(canon_err)?;
+    merge_result(py, &result)
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Difference>()?;
@@ -404,5 +555,10 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(jcs_canonicalize, m)?)?;
     m.add_function(wrap_pyfunction!(equivalent, m)?)?;
     m.add_function(wrap_pyfunction!(diff, m)?)?;
+    m.add_function(wrap_pyfunction!(patch, m)?)?;
+    m.add_function(wrap_pyfunction!(apply_patch, m)?)?;
+    m.add_function(wrap_pyfunction!(merge_patch, m)?)?;
+    m.add_function(wrap_pyfunction!(merge_generate, m)?)?;
+    m.add_function(wrap_pyfunction!(merge, m)?)?;
     Ok(())
 }

@@ -283,6 +283,78 @@
       "input": "<root xmlns:bad=\"relative/uri\"/>",
       "with_comments": false,
       "error": true
+    },
+    "blank-run-indentation": {
+      "input": "<r>  <x> </x>  </r>",
+      "with_comments": false,
+      "canonical": "<r><x> </x></r>",
+      "digest": "bc856333e9409b5a2ce9247f953adbcfa860822dd8efb4b338f53139de43d773"
+    },
+    "blank-run-mixed-content": {
+      "input": "<r>a <b>x</b> </r>",
+      "with_comments": false,
+      "canonical": "<r>a <b>x</b> </r>",
+      "digest": "0beacf376d62ebaf53bbde17f23950e1fe22ef9329c7f2868a80ed6f67fbd62a"
+    },
+    "blank-run-whitespace-leaf": {
+      "input": "<spec>\n</spec>",
+      "with_comments": false,
+      "canonical": "<spec>\n</spec>",
+      "digest": "e906440ffd119c8c1843d0e2fa7b217cca9c6cbee943deeca58dfd06879e530f"
+    },
+    "blank-run-nested-leaf": {
+      "input": "<a>\n<b>\n</b>\n</a>",
+      "with_comments": false,
+      "canonical": "<a><b>\n</b></a>",
+      "digest": "65ca1b22a23552b939651d1d224bf51383fbf7c6b7a466e57e7a0b1914d4e9dd"
+    },
+    "blank-run-cdata-surround": {
+      "input": "<r> <![CDATA[ ]]> </r>",
+      "with_comments": false,
+      "canonical": "<r> </r>",
+      "digest": "69d6685c3b0b3ebf7e3067f1781f66de65c783d687c13d86847b6a0758f100bd"
+    },
+    "blank-run-cdata-mixed-state": {
+      "input": "<r><![CDATA[x]]> <a/> </r>",
+      "with_comments": false,
+      "canonical": "<r>x<a></a></r>",
+      "digest": "3f18c8266f47d4e68d28c15bb16ab42dad30eeff22b075b9d5a961c457f33b55"
+    },
+    "blank-run-kept-cr": {
+      "input": "<r>a&#xD; <b/> </r>",
+      "with_comments": false,
+      "canonical": "<r>a&#xD; <b></b> </r>",
+      "digest": "a1245d2e607bb020004e650e5c54c4ac3dca7ff07cec4754c24cc3a4cc3170cd"
+    },
+    "blank-run-cr-leaf": {
+      "input": "<r>&#xD;</r>",
+      "with_comments": false,
+      "canonical": "<r>&#xD;</r>",
+      "digest": "2dafea414f64c4f413af796d21153b1d293c1edd0ec72f5568606a41e9b75c9b"
+    },
+    "blank-run-nested-indentation": {
+      "input": "<r>\n  <a>\n    <b/>\n  </a>\n</r>",
+      "with_comments": false,
+      "canonical": "<r><a><b></b></a></r>",
+      "digest": "1bdeedc389739fc94bf2a35c4bc8f09bffda82e33a8c52552100ff011a610cfb"
+    },
+    "blank-run-text-boundaries": {
+      "input": "<r>  x  </r>",
+      "with_comments": false,
+      "canonical": "<r>  x  </r>",
+      "digest": "933cb82fc056d420182e7e91bfe18d622f10a2f54fabc0fcecb103e891cbcf5e"
+    },
+    "fixture-isodoc-blockquotes-expected": {
+      "input": "<iso-standard xmlns=\"http://riboseinc.com/isoxml\" type=\"presentation\">\n   <preface>\n      <clause type=\"toc\" id=\"_\" displayorder=\"1\">\n         <fmt-title id=\"_\" depth=\"1\">Table of contents</fmt-title>\n      </clause>\n      <foreword id=\"fwd\" displayorder=\"2\">\n         <title id=\"_\">Foreword</title>\n         <fmt-title id=\"_\" depth=\"1\">\n            <semx element=\"title\" source=\"_\">Foreword</semx>\n         </fmt-title>\n         <quote id=\"_\">\n            <source type=\"inline\" bibitemid=\"ISO7301\" citeas=\"ISO 7301:2011\" id=\"_\">\n               <locality type=\"clause\">\n                  <referenceFrom>1</referenceFrom>\n               </locality>\n            </source>\n            <author id=\"_\">ISO</author>\n            <p id=\"_\">\n               This International Standard gives the minimum specifications for rice (\n               <em>Oryza sativa</em>\n               L.) which is subject to international trade. It is applicable to the following types: husked rice and milled rice, parboiled or not, intended for direct human consumption. It is neither applicable to other products derived from rice, nor to waxy rice (glutinous rice).\n            </p>\n            <attribution>\n               <p>\n                  —\n                  <semx element=\"author\" source=\"_\">ISO</semx>\n                  ,\n                  <semx element=\"source\" source=\"_\">\n                     <fmt-eref type=\"inline\" bibitemid=\"ISO7301\" citeas=\"ISO 7301:2011\">\n                        <locality type=\"clause\">\n                           <referenceFrom>1</referenceFrom>\n                        </locality>\n                        ISO 7301:2011, Clause 1\n                     </fmt-eref>\n                  </semx>\n               </p>\n            </attribution>\n         </quote>\n      </foreword>\n   </preface>\n</iso-standard>",
+      "with_comments": false,
+      "canonical": "<iso-standard xmlns=\"http://riboseinc.com/isoxml\" type=\"presentation\"><preface><clause displayorder=\"1\" id=\"_\" type=\"toc\"><fmt-title depth=\"1\" id=\"_\">Table of contents</fmt-title></clause><foreword displayorder=\"2\" id=\"fwd\"><title id=\"_\">Foreword</title><fmt-title depth=\"1\" id=\"_\"><semx element=\"title\" source=\"_\">Foreword</semx></fmt-title><quote id=\"_\"><source bibitemid=\"ISO7301\" citeas=\"ISO 7301:2011\" id=\"_\" type=\"inline\"><locality type=\"clause\"><referenceFrom>1</referenceFrom></locality></source><author id=\"_\">ISO</author><p id=\"_\">\n               This International Standard gives the minimum specifications for rice (\n               <em>Oryza sativa</em>\n               L.) which is subject to international trade. It is applicable to the following types: husked rice and milled rice, parboiled or not, intended for direct human consumption. It is neither applicable to other products derived from rice, nor to waxy rice (glutinous rice).\n            </p><attribution><p>\n                  —\n                  <semx element=\"author\" source=\"_\">ISO</semx>\n                  ,\n                  <semx element=\"source\" source=\"_\"><fmt-eref bibitemid=\"ISO7301\" citeas=\"ISO 7301:2011\" type=\"inline\"><locality type=\"clause\"><referenceFrom>1</referenceFrom></locality>\n                        ISO 7301:2011, Clause 1\n                     </fmt-eref></semx>\n               </p></attribution></quote></foreword></preface></iso-standard>",
+      "digest": "707fb15503bb56cf75b525738f8dd7717fa200539ad63cd64e787094b559c593"
+    },
+    "fixture-isodoc-figures-spec-2-prex": {
+      "input": "       <iso-standard xmlns=\"http://riboseinc.com/isoxml\" type=\"presentation\">\n          <preface>\n             <clause type=\"toc\" id=\"_\" displayorder=\"1\">\n                <fmt-title depth=\"1\" id=\"_\">Table of contents</fmt-title>\n             </clause>\n             <foreword id=\"fwd\" displayorder=\"2\">\n                <title id=\"_\">Foreword</title>\n                <fmt-title depth=\"1\" id=\"_\">\n                   <semx element=\"title\" source=\"_\">Foreword</semx>\n                </fmt-title>\n                <figure id=\"figureA-1\" keep-with-next=\"true\" keep-lines-together=\"true\" class=\"diagram\" autonum=\"1\">\n                   <name id=\"_\">\n                      Split-it-right\n                      <em>sample</em>\n                      divider\n                      <fn original-id=\"_\" original-reference=\"1\">\n                         <p>X</p>\n                      </fn>\n                   </name>\n                   <fmt-name id=\"_\">\n                      <span class=\"fmt-caption-label\">\n                         <span class=\"fmt-element-name\">Diagram</span>\n                         <semx element=\"autonum\" source=\"figureA-1\">1</semx>\n                      </span>\n                      <span class=\"fmt-caption-delim\">\\\\u00a0— </span>\n                      <semx element=\"name\" source=\"_\">\n                         Split-it-right\n                         <em>sample</em>\n                         divider\n                         <fn reference=\"1\" id=\"_\" original-reference=\"1\" target=\"_\">\n                            <p>X</p>\n                            <fmt-fn-label>\n                               <span class=\"fmt-caption-label\">\n                                  <sup>\n                                     <semx element=\"autonum\" source=\"_\">1</semx>\n                                  </sup>\n                               </span>\n                            </fmt-fn-label>\n                         </fn>\n                      </semx>\n                   </fmt-name>\n                   <fmt-xref-label>\n                      <span class=\"fmt-element-name\">Diagram</span>\n                      <semx element=\"autonum\" source=\"figureA-1\">1</semx>\n                   </fmt-xref-label>\n                   <image src=\"rice_images/rice_image1.png\" height=\"20\" width=\"30\" id=\"_\" mimetype=\"image/png\" alt=\"alttext\" title=\"titletxt\"/>\n                   <image src=\"rice_images/rice_image1.png\" height=\"20\" width=\"auto\" id=\"_\" mimetype=\"image/png\"/>\n                   <image src=\"data:image/gif;base64,R0lGODlhEAAQAMQAAORHHOVSKudfOulrSOp3WOyDZu6QdvCchPGolfO0o/XBs/fNwfjZ0frl3/zy7////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACH5BAkAABAALAAAAAAQABAAAAVVICSOZGlCQAosJ6mu7fiyZeKqNKToQGDsM8hBADgUXoGAiqhSvp5QAnQKGIgUhwFUYLCVDFCrKUE1lBavAViFIDlTImbKC5Gm2hB0SlBCBMQiB0UjIQA7\" height=\"20\" width=\"auto\" id=\"_\" mimetype=\"image/png\"/>\n                   <image src=\"data:application/xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIj8+Cjw/eG1sLXN0eWxlc2hlZXQgdHlwZT0idGV4dC94c2wiIGhyZWY9Ii4uLy4uLy4uL3hzbC9yZXNfZG9jL2ltZ2ZpbGUueHNsIj8+CjwhRE9DVFlQRSBpbWdmaWxlLmNvbnRlbnQgU1lTVEVNICIuLi8uLi8uLi9kdGQvdGV4dC5lbnQiPgo8aW1nZmlsZS5jb250ZW50IG1vZHVsZT0iZnVuZGFtZW50YWxzX29mX3Byb2R1Y3RfZGVzY3JpcHRpb25fYW5kX3N1cHBvcnQiIGZpbGU9ImFjdGlvbl9zY2hlbWFleHBnMS54bWwiPgo8aW1nIHNyYz0iYWN0aW9uX3NjaGVtYWV4cGcxLmdpZiI+CjxpbWcuYXJlYSBzaGFwZT0icmVjdCIgY29vcmRzPSIyMTAsMTg2LDM0MywyMjciIGhyZWY9Ii4uLy4uL3Jlc291cmNlcy9iYXNpY19hdHRyaWJ1dGVfc2NoZW1hL2Jhc2ljX2F0dHJpYnV0ZV9zY2hlbWEueG1sIiAvPgo8aW1nLmFyZWEgc2hhcGU9InJlY3QiIGNvb3Jkcz0iMTAsMTAsOTYsNTEiIGhyZWY9Ii4uLy4uL3Jlc291cmNlcy9hY3Rpb25fc2NoZW1hL2FjdGlvbl9zY2hlbWEueG1sIiAvPgo8aW1nLmFyZWEgc2hhcGU9InJlY3QiIGNvb3Jkcz0iMjEwLDI2NCwzNTgsMzA1IiBocmVmPSIuLi8uLi9yZXNvdXJjZXMvc3VwcG9ydF9yZXNvdXJjZV9zY2hlbWEvc3VwcG9ydF9yZXNvdXJjZV9zY2hlbWEueG1sIiAvPgo8L2ltZz4KPC9pbWdmaWxlLmNvbnRlbnQ+Cg==\" height=\"20\" width=\"auto\" id=\"_\" mimetype=\"application/xml\"/>\n                   <fn reference=\"a\" id=\"_\" target=\"_\">\n                      <p original-id=\"_\">\n                         The time\n                         <stem type=\"AsciiMath\" id=\"_\">t_90</stem>\n                         <fmt-stem type=\"AsciiMath\">\n                            <semx element=\"stem\" source=\"_\">t_90</semx>\n                         </fmt-stem>\n                         was estimated to be 18,2 min for this example.\n                      </p>\n                      <fmt-fn-label>\n                         <span class=\"fmt-caption-label\">\n                            <sup>\n                               <semx element=\"autonum\" source=\"_\">a</semx>\n                            </sup>\n                         </span>\n                      </fmt-fn-label>\n                   </fn>\n                   <dl class=\"formula_dl\">\n                      <name id=\"_\">Key of figure</name>\n                      <fmt-name id=\"_\">\n                         <semx element=\"name\" source=\"_\">Key of figure</semx>\n                      </fmt-name>\n                      <dt>\n                         <p>\n                            <fmt-fn-label>\n                               <span class=\"fmt-caption-label\">\n                                  <sup>\n                                     <semx element=\"autonum\" source=\"_\">a</semx>\n                                  </sup>\n                               </span>\n                            </fmt-fn-label>\n                         </p>\n                      </dt>\n                      <dd>\n                         <fmt-fn-body id=\"_\" target=\"_\" reference=\"a\">\n                            <semx element=\"fn\" source=\"_\">\n                               <p id=\"_\">\n                                  The time\n                                  <stem type=\"AsciiMath\" id=\"_\">t_90</stem>\n                                  <fmt-stem type=\"AsciiMath\">\n                                     <semx element=\"stem\" source=\"_\">t_90</semx>\n                                  </fmt-stem>\n                                  was estimated to be 18,2 min for this example.\n                               </p>\n                            </semx>\n                         </fmt-fn-body>\n                      </dd>\n                      <dt>A</dt>\n                      <dd>\n                         <p>B</p>\n                      </dd>\n                   </dl>\n                </figure>\n                <figure id=\"figure-B\" class=\"plate\" autonum=\"1\">\n                   <fmt-name id=\"_\">\n                      <span class=\"fmt-caption-label\">\n                         <span class=\"fmt-element-name\">Plate</span>\n                         <semx element=\"autonum\" source=\"figure-B\">1</semx>\n                      </span>\n                   </fmt-name>\n                   <fmt-xref-label>\n                      <span class=\"fmt-element-name\">Plate</span>\n                      <semx element=\"autonum\" source=\"figure-B\">1</semx>\n                   </fmt-xref-label>\n                   <pre alt=\"A B\">A &lt;\n       B</pre>\n                </figure>\n                <figure id=\"figure-C\" unnumbered=\"true\" class=\"diagram\">\n                   <pre>A &lt;\n       B</pre>\n                </figure>\n             </foreword>\n          </preface>\n          <fmt-footnote-container>\n             <fmt-fn-body id=\"_\" target=\"_\" reference=\"1\">\n                <semx element=\"fn\" source=\"_\">\n                   <p>\n                      <fmt-fn-label>\n                         <span class=\"fmt-caption-label\">\n                            <sup>\n                               <semx element=\"autonum\" source=\"_\">1</semx>\n                            </sup>\n                         </span>\n                         <span class=\"fmt-caption-delim\">\n                            <tab/>\n                         </span>\n                      </fmt-fn-label>\n                      X\n                   </p>\n                </semx>\n             </fmt-fn-body>\n          </fmt-footnote-container>\n       </iso-standard>",
+      "with_comments": false,
+      "canonical": "<iso-standard xmlns=\"http://riboseinc.com/isoxml\" type=\"presentation\"><preface><clause displayorder=\"1\" id=\"_\" type=\"toc\"><fmt-title depth=\"1\" id=\"_\">Table of contents</fmt-title></clause><foreword displayorder=\"2\" id=\"fwd\"><title id=\"_\">Foreword</title><fmt-title depth=\"1\" id=\"_\"><semx element=\"title\" source=\"_\">Foreword</semx></fmt-title><figure autonum=\"1\" class=\"diagram\" id=\"figureA-1\" keep-lines-together=\"true\" keep-with-next=\"true\"><name id=\"_\">\n                      Split-it-right\n                      <em>sample</em>\n                      divider\n                      <fn original-id=\"_\" original-reference=\"1\"><p>X</p></fn>\n                   </name><fmt-name id=\"_\"><span class=\"fmt-caption-label\"><span class=\"fmt-element-name\">Diagram</span><semx element=\"autonum\" source=\"figureA-1\">1</semx></span><span class=\"fmt-caption-delim\">\\\\u00a0— </span><semx element=\"name\" source=\"_\">\n                         Split-it-right\n                         <em>sample</em>\n                         divider\n                         <fn id=\"_\" original-reference=\"1\" reference=\"1\" target=\"_\"><p>X</p><fmt-fn-label><span class=\"fmt-caption-label\"><sup><semx element=\"autonum\" source=\"_\">1</semx></sup></span></fmt-fn-label></fn>\n                      </semx></fmt-name><fmt-xref-label><span class=\"fmt-element-name\">Diagram</span><semx element=\"autonum\" source=\"figureA-1\">1</semx></fmt-xref-label><image alt=\"alttext\" height=\"20\" id=\"_\" mimetype=\"image/png\" src=\"rice_images/rice_image1.png\" title=\"titletxt\" width=\"30\"></image><image height=\"20\" id=\"_\" mimetype=\"image/png\" src=\"rice_images/rice_image1.png\" width=\"auto\"></image><image height=\"20\" id=\"_\" mimetype=\"image/png\" src=\"data:image/gif;base64,R0lGODlhEAAQAMQAAORHHOVSKudfOulrSOp3WOyDZu6QdvCchPGolfO0o/XBs/fNwfjZ0frl3/zy7////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACH5BAkAABAALAAAAAAQABAAAAVVICSOZGlCQAosJ6mu7fiyZeKqNKToQGDsM8hBADgUXoGAiqhSvp5QAnQKGIgUhwFUYLCVDFCrKUE1lBavAViFIDlTImbKC5Gm2hB0SlBCBMQiB0UjIQA7\" width=\"auto\"></image><image height=\"20\" id=\"_\" mimetype=\"application/xml\" src=\"data:application/xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIj8+Cjw/eG1sLXN0eWxlc2hlZXQgdHlwZT0idGV4dC94c2wiIGhyZWY9Ii4uLy4uLy4uL3hzbC9yZXNfZG9jL2ltZ2ZpbGUueHNsIj8+CjwhRE9DVFlQRSBpbWdmaWxlLmNvbnRlbnQgU1lTVEVNICIuLi8uLi8uLi9kdGQvdGV4dC5lbnQiPgo8aW1nZmlsZS5jb250ZW50IG1vZHVsZT0iZnVuZGFtZW50YWxzX29mX3Byb2R1Y3RfZGVzY3JpcHRpb25fYW5kX3N1cHBvcnQiIGZpbGU9ImFjdGlvbl9zY2hlbWFleHBnMS54bWwiPgo8aW1nIHNyYz0iYWN0aW9uX3NjaGVtYWV4cGcxLmdpZiI+CjxpbWcuYXJlYSBzaGFwZT0icmVjdCIgY29vcmRzPSIyMTAsMTg2LDM0MywyMjciIGhyZWY9Ii4uLy4uL3Jlc291cmNlcy9iYXNpY19hdHRyaWJ1dGVfc2NoZW1hL2Jhc2ljX2F0dHJpYnV0ZV9zY2hlbWEueG1sIiAvPgo8aW1nLmFyZWEgc2hhcGU9InJlY3QiIGNvb3Jkcz0iMTAsMTAsOTYsNTEiIGhyZWY9Ii4uLy4uL3Jlc291cmNlcy9hY3Rpb25fc2NoZW1hL2FjdGlvbl9zY2hlbWEueG1sIiAvPgo8aW1nLmFyZWEgc2hhcGU9InJlY3QiIGNvb3Jkcz0iMjEwLDI2NCwzNTgsMzA1IiBocmVmPSIuLi8uLi9yZXNvdXJjZXMvc3VwcG9ydF9yZXNvdXJjZV9zY2hlbWEvc3VwcG9ydF9yZXNvdXJjZV9zY2hlbWEueG1sIiAvPgo8L2ltZz4KPC9pbWdmaWxlLmNvbnRlbnQ+Cg==\" width=\"auto\"></image><fn id=\"_\" reference=\"a\" target=\"_\"><p original-id=\"_\">\n                         The time\n                         <stem id=\"_\" type=\"AsciiMath\">t_90</stem>\n                         <fmt-stem type=\"AsciiMath\"><semx element=\"stem\" source=\"_\">t_90</semx></fmt-stem>\n                         was estimated to be 18,2 min for this example.\n                      </p><fmt-fn-label><span class=\"fmt-caption-label\"><sup><semx element=\"autonum\" source=\"_\">a</semx></sup></span></fmt-fn-label></fn><dl class=\"formula_dl\"><name id=\"_\">Key of figure</name><fmt-name id=\"_\"><semx element=\"name\" source=\"_\">Key of figure</semx></fmt-name><dt><p><fmt-fn-label><span class=\"fmt-caption-label\"><sup><semx element=\"autonum\" source=\"_\">a</semx></sup></span></fmt-fn-label></p></dt><dd><fmt-fn-body id=\"_\" reference=\"a\" target=\"_\"><semx element=\"fn\" source=\"_\"><p id=\"_\">\n                                  The time\n                                  <stem id=\"_\" type=\"AsciiMath\">t_90</stem>\n                                  <fmt-stem type=\"AsciiMath\"><semx element=\"stem\" source=\"_\">t_90</semx></fmt-stem>\n                                  was estimated to be 18,2 min for this example.\n                               </p></semx></fmt-fn-body></dd><dt>A</dt><dd><p>B</p></dd></dl></figure><figure autonum=\"1\" class=\"plate\" id=\"figure-B\"><fmt-name id=\"_\"><span class=\"fmt-caption-label\"><span class=\"fmt-element-name\">Plate</span><semx element=\"autonum\" source=\"figure-B\">1</semx></span></fmt-name><fmt-xref-label><span class=\"fmt-element-name\">Plate</span><semx element=\"autonum\" source=\"figure-B\">1</semx></fmt-xref-label><pre alt=\"A B\">A &lt;\n       B</pre></figure><figure class=\"diagram\" id=\"figure-C\" unnumbered=\"true\"><pre>A &lt;\n       B</pre></figure></foreword></preface><fmt-footnote-container><fmt-fn-body id=\"_\" reference=\"1\" target=\"_\"><semx element=\"fn\" source=\"_\"><p><fmt-fn-label><span class=\"fmt-caption-label\"><sup><semx element=\"autonum\" source=\"_\">1</semx></sup></span><span class=\"fmt-caption-delim\"><tab></tab></span></fmt-fn-label>\n                      X\n                   </p></semx></fmt-fn-body></fmt-footnote-container></iso-standard>",
+      "digest": "8aef03c5558f245c0899127e7bedd4dba15c30db0fd5ccca9e4a4d3e1295a00e"
     }
   },
   "digest_stability": {
@@ -2933,6 +3005,36 @@
       "xpath": "/*/*",
       "with_comments": false,
       "canonical": "<item a=\"1\">x</item><item a=\"2\">y</item><item>z</item>"
+    },
+    "blank-run-indentation": {
+      "input": "<r>  <x> </x>  </r>",
+      "xpath": "//x",
+      "with_comments": false,
+      "canonical": "<x> </x>"
+    },
+    "blank-run-mixed-content": {
+      "input": "<r>a <b>x</b> </r>",
+      "xpath": "/r",
+      "with_comments": false,
+      "canonical": "<r>a <b>x</b> </r>"
+    },
+    "blank-run-whitespace-leaf": {
+      "input": "<spec>\n</spec>",
+      "xpath": "/spec",
+      "with_comments": false,
+      "canonical": "<spec>\n</spec>"
+    },
+    "blank-run-nested-indentation": {
+      "input": "<r>\n  <a>\n    <b/>\n  </a>\n</r>",
+      "xpath": "/r",
+      "with_comments": false,
+      "canonical": "<r><a><b></b></a></r>"
+    },
+    "blank-run-cdata-surround": {
+      "input": "<r> <![CDATA[ ]]> </r>",
+      "xpath": "/r",
+      "with_comments": false,
+      "canonical": "<r> </r>"
     }
   }
 }
