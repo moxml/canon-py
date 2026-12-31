@@ -5,6 +5,36 @@ import os
 
 DEFAULT_CHUNK_SIZE: int
 
+class ProfileDefinition:
+    """A named custom match profile: per-dimension options over the format defaults."""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        format: str = "xml",
+        match: dict[str, str | bool] | None = None,
+    ) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def format(self) -> str: ...
+    @property
+    def options(self) -> dict[str, str | bool]: ...
+    def diff(
+        self,
+        format: str,
+        first: str | bytes,
+        second: str | bytes,
+    ) -> ComparisonResult: ...
+    def equivalent(
+        self,
+        format: str,
+        first: str | bytes,
+        second: str | bytes,
+    ) -> bool: ...
+    def to_dict(self) -> dict[str, Any]: ...
+
 class Difference:
     """One structured difference between two documents."""
 
@@ -125,17 +155,35 @@ def equivalent(
     first: str | bytes,
     second: str | bytes,
     *,
-    profile: str = "default",
+    profile: str | ProfileDefinition | None = None,
+    match: dict[str, str | bool] | None = None,
 ) -> bool:
-    """True when `first` and `second` are canonically equivalent under `profile`."""
+    """True when `first` and `second` are canonically equivalent under `profile`.
+
+    `profile` is a preset profile name or a `ProfileDefinition` (the
+    `default` profile when omitted). `match` carries per-dimension
+    options merged over the profile: XML/HTML `text_content`,
+    `attribute_values`, `attribute_order`, `element_position`,
+    `comments`, `namespace_prefix`, `canonicalize_first`; JSON/YAML
+    `key_order`.
+    """
 def diff(
     format: str,
     first: str | bytes,
     second: str | bytes,
     *,
-    profile: str = "default",
+    profile: str | ProfileDefinition | None = None,
+    match: dict[str, str | bool] | None = None,
 ) -> ComparisonResult:
-    """The structured comparison of `first` and `second` under `profile`."""
+    """The structured comparison of `first` and `second` under `profile`.
+
+    `profile` is a preset profile name or a `ProfileDefinition` (the
+    `default` profile when omitted). `match` carries per-dimension
+    options merged over the profile: XML/HTML `text_content`,
+    `attribute_values`, `attribute_order`, `element_position`,
+    `comments`, `namespace_prefix`, `canonicalize_first`; JSON/YAML
+    `key_order`.
+    """
 def semantic_diff(
     format: str,
     first: str | bytes,
@@ -151,7 +199,7 @@ def semantic_diff(
     rename_threshold: float = 0.9,
     move_matching: bool = False,
     max_node_count: int = 100000,
-    match: dict[str, str] | None = None,
+    match: dict[str, str | bool] | None = None,
 ) -> SemanticDiffResult:
     """The semantic tree diff of `first` and `second` in `format`.
 
@@ -159,7 +207,8 @@ def semantic_diff(
     MOVE operations and Ruby Canon's semantic DiffNodes. `match_by` is an
     XML attribute name or JSON/YAML field path; `match` carries XML/HTML
     per-dimension options (`comments`, `attribute_order`,
-    `attribute_values`, `text_content`, `element_position`).
+    `attribute_values`, `text_content`, `element_position`,
+    `namespace_prefix`, `canonicalize_first`).
     """
 def semantic_diff_json(
     format: str,
@@ -176,7 +225,7 @@ def semantic_diff_json(
     rename_threshold: float = 0.9,
     move_matching: bool = False,
     max_node_count: int = 100000,
-    match: dict[str, str] | None = None,
+    match: dict[str, str | bool] | None = None,
 ) -> str:
     """The semantic tree diff as compact JSON text (the Ruby semantic result shape)."""
 def semantic_equivalent(
@@ -194,7 +243,7 @@ def semantic_equivalent(
     rename_threshold: float = 0.9,
     move_matching: bool = False,
     max_node_count: int = 100000,
-    match: dict[str, str] | None = None,
+    match: dict[str, str | bool] | None = None,
 ) -> bool:
     """True when `first` and `second` are semantically equivalent in `format`."""
 def patch(a: str | bytes, b: str | bytes, *, format: str = "json") -> str:

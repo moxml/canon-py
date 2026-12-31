@@ -73,6 +73,18 @@ canon.jcs_canonicalize('{ "a": 1 }')                    # {"a":1}
 canon.equivalent("xml", "<r><a/></r>", "<r><a></a></r>")      # True
 canon.equivalent("json", '{"a":1,"b":2}', '{"b":2,"a":1}', profile="strict")  # False
 
+# Per-dimension match options (merged over the profile) and custom profiles
+canon.equivalent(
+    "xml",
+    "<root><!-- a --><x/></root>",
+    "<root><!-- b --><x/></root>",
+    match={"comments": "ignore"},  # True
+)
+canon.equivalent("json", '{"a":1,"b":2}', '{"b":2,"a":1}', match={"key_order": "strict"})  # False
+custom = canon.ProfileDefinition("lenient", format="xml", match={"text_content": "normalize"})
+canon.equivalent("xml", "<r> a  b </r>", "<r>a b</r>", profile=custom)       # True
+custom.options                    # the effective per-dimension option dict
+
 result = canon.diff("json", '{"outer":{"inner":1}}', '{"outer":{"inner":2}}')
 result.equivalent                  # False
 result.is_equivalent()             # False
@@ -182,14 +194,28 @@ canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
   (JSON: Ruby's sorted pretty formatter).
 - `jcs_canonicalize(content)` — RFC 8785 alone; refuses duplicate keys,
   lone surrogates, integers beyond 2^53 and non-finite numbers.
-- `equivalent(format, first, second, *, profile="default")` — canonical
-  equivalence under a profile: `default`, `strict`, `rendered` (XML/HTML
-  only), `spec_friendly`, `content_only`, `html4` / `html5` (HTML only).
-- `diff(format, first, second, *, profile="default")` — a
+- `equivalent(format, first, second, *, profile=None, match=None)` —
+  canonical equivalence under a profile (the `default` profile when
+  `profile` is omitted): `default`, `strict`, `rendered`
+  (XML/HTML only), `spec_friendly`, `content_only`, `html4` / `html5`
+  (HTML only) — or a `ProfileDefinition`. `match` carries per-dimension
+  options merged over the profile (see "Per-dimension match options and
+  custom profiles" below).
+- `diff(format, first, second, *, profile=None, match=None)` — a
   `ComparisonResult`: `format`, `profile`, `profile_definition`,
   `equivalent`, `differences`, `summary`, with `is_equivalent()`,
   `normative_differences()`, `informative_differences()`, `to_dict()` and
-  `len()`.
+  `len()`. Takes the same `profile` and `match` options as `equivalent`.
+- `ProfileDefinition(name, *, format="xml", match=None)` — a named custom
+  match profile (canon-rs `ProfileDefinition`; Ruby Canon's
+  `define_profile`): the per-dimension `match` options resolved over the
+  format's default profile. Properties `name`, `format` and `options`
+  (the effective per-dimension option dict); methods
+  `diff(format, first, second)`, `equivalent(format, first, second)` and
+  `to_dict()`. Passing the definition as the `profile` of `canon.diff` /
+  `canon.equivalent` reports its name in
+  `ComparisonResult.profile_definition`; it must be used with the format
+  it was defined for, and cannot be combined with `match`.
 - `Difference` — `path`, `dimension`, `code` (Ruby Canon's snake_case
   diff codes), `reason`, `value_a`, `value_b`, `normative`, `to_dict()`.
 - `semantic_diff(format, first, second, *, profile="default",
@@ -211,8 +237,9 @@ canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
   off by default, matching Ruby's delete+insert output); `match` sets
   XML/HTML per-dimension options over the profile — `comments`,
   `attribute_order` (`strict`/`ignore`), `attribute_values`,
-  `text_content` (`strict`/`normalize`) and `element_position`
-  (`strict`/`ignore`); `max_node_count` limits the tree size (`0`
+  `text_content` (`strict`/`normalize`), `element_position`
+  (`strict`/`ignore`), `namespace_prefix` (`significant`/`ignore`) and
+  `canonicalize_first` (bool); `max_node_count` limits the tree size (`0`
   disables the check).
 - `SemanticDifference` — `path`, `dimension`, `reason`, `normative`,
   `serialized_before`, `serialized_after`, `attributes_before`,
@@ -291,10 +318,36 @@ Python exception they raised (`OSError`, `FileNotFoundError`, ...).
 The wheel ships `py.typed` and `_native.pyi` type stubs for the compiled
 module, so type checkers see the full API.
 
-The per-dimension custom match options of the Rust crate
-(`XmlMatchOptions`, `ProfileDefinition`) are not bound on the DOM `diff`
-yet; the seven profiles above cover the Ruby gem's named profiles, and
-`semantic_diff` accepts the XML/HTML match dimensions through `match`.
+### Per-dimension match options and custom profiles
+
+`canon.diff` and `canon.equivalent` accept the canon-rs `CompareOptions`
+surface: a preset `profile` name or a `canon.ProfileDefinition`, plus a
+`match` mapping of per-dimension options merged over the resolved profile
+(Ruby Canon's `match:` hash; explicit `match` entries win over the
+profile, which wins over the format defaults). The option names mirror
+canon-rs `XmlMatchOptions` and `JsonMatchOptions` / `YamlMatchOptions`:
+
+- XML and HTML: `text_content` (`strict` / `normalize`), `attribute_values`
+  (`strict` / `normalize`), `attribute_order` (`strict` / `ignore`),
+  `element_position` (`strict` / `ignore`), `comments` (`strict` /
+  `ignore`), `namespace_prefix` (`significant` / `ignore`) and
+  `canonicalize_first` (bool). An override starts from the format's
+  profile defaults — HTML's default profile normalizes text and ignores
+  element position and comments, XML's default profile does not.
+- JSON and YAML: `key_order` (`strict` / `ignore`).
+- `string`: no match options (refused).
+
+`ProfileDefinition(name, *, format="xml", match=None)` names a custom
+profile: the `match` options resolved over the format's default profile.
+Use it with `canon.diff(..., profile=definition)` /
+`canon.equivalent(..., profile=definition)` or the definition's own
+`diff(format, first, second)` / `equivalent(format, first, second)`
+methods; the result carries `profile_definition == name`. A definition
+must be used with the format it was built for.
+
+The Ruby-only dimensions canon-rs does not model (`structural_whitespace`,
+`attribute_presence`, `preprocessing`) are not accepted in `match`; the
+seven named profiles cover the Ruby gem's preset profiles.
 
 ## Conformance
 
@@ -303,7 +356,12 @@ through the bindings — XML C14N vectors (with and without comments),
 JSON JCS vectors and refusals, Ruby's JSON formatter vectors, YAML
 canonical forms and refusals, digest stability pins, equivalence across
 every profile, structured diffs, and the HTML canonical forms and
-equivalence rows. `tests/test_semantic.py` drives every row of the corpus `semantic_diff`
+equivalence rows. `tests/test_diff_options.py` pins the per-dimension
+diff options and custom profile definitions: every canon-rs
+`XmlMatchOptions` dimension on XML/HTML (over the format's own profile
+defaults), `key_order` on JSON/YAML, the merge precedence over the preset
+profiles, `diff`/`equivalent` agreement and symmetry, and the refusals.
+`tests/test_semantic.py` drives every row of the corpus `semantic_diff`
 section (canon-rs 0.1.9: 40 rows across XML, JSON, YAML and HTML,
 including the custom-match `comments: ignore` rows) and pins the
 semantic API: profiles, `match` options, keyed `match_by` matching,
