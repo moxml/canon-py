@@ -85,12 +85,13 @@ def test_match_profiles_match_the_manifest():
         canon.equivalent("xml", "<r/>", "<r/>", profile="not-a-profile")
 
 
-def test_diff_takes_profile_only():
+def test_diff_takes_profile_and_match():
     assert list(inspect.signature(canon.diff).parameters) == [
         "format",
         "first",
         "second",
         "profile",
+        "match",
     ]
 
 
