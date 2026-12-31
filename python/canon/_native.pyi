@@ -45,6 +45,57 @@ class ComparisonResult:
     def to_dict(self) -> dict[str, Any]: ...
     def __len__(self) -> int: ...
 
+class SemanticDifference:
+    """One difference in a semantic tree diff (Ruby Canon's semantic DiffNode)."""
+
+    @property
+    def path(self) -> str | None: ...
+    @property
+    def dimension(self) -> str: ...
+    @property
+    def reason(self) -> str: ...
+    @property
+    def normative(self) -> bool: ...
+    @property
+    def serialized_before(self) -> str | None: ...
+    @property
+    def serialized_after(self) -> str | None: ...
+    @property
+    def attributes_before(self) -> dict[str, str] | None: ...
+    @property
+    def attributes_after(self) -> dict[str, str] | None: ...
+    def to_dict(self) -> dict[str, Any]: ...
+
+class SemanticDiffResult:
+    """The semantic tree diff of two documents under a profile."""
+
+    @property
+    def format(self) -> str: ...
+    @property
+    def profile(self) -> str: ...
+    @property
+    def profile_definition(self) -> str | None: ...
+    @property
+    def equivalent(self) -> bool: ...
+    @property
+    def summary(self) -> str: ...
+    @property
+    def differences(self) -> list[SemanticDifference]: ...
+    @property
+    def operations(self) -> list[dict[str, Any]]: ...
+    @property
+    def statistics(self) -> dict[str, Any]: ...
+    @property
+    def matches(self) -> list[dict[str, Any]]: ...
+    @property
+    def matcher(self) -> dict[str, Any]: ...
+    def is_equivalent(self) -> bool: ...
+    def normative_differences(self) -> list[SemanticDifference]: ...
+    def informative_differences(self) -> list[SemanticDifference]: ...
+    def operations_of(self, kind: str) -> list[dict[str, Any]]: ...
+    def to_dict(self) -> dict[str, Any]: ...
+    def __len__(self) -> int: ...
+
 def version() -> str:
     """The canon-py package version."""
 def canonical_form(
@@ -85,6 +136,67 @@ def diff(
     profile: str = "default",
 ) -> ComparisonResult:
     """The structured comparison of `first` and `second` under `profile`."""
+def semantic_diff(
+    format: str,
+    first: str | bytes,
+    second: str | bytes,
+    *,
+    profile: str = "default",
+    similarity_threshold: float = 0.95,
+    hash_matching: bool = True,
+    similarity_matching: bool = True,
+    propagation: bool = True,
+    match_by: str | None = None,
+    rename_detection: bool = False,
+    rename_threshold: float = 0.9,
+    move_matching: bool = False,
+    max_node_count: int = 100000,
+    match: dict[str, str] | None = None,
+) -> SemanticDiffResult:
+    """The semantic tree diff of `first` and `second` in `format`.
+
+    Signature and subtree-hash matching reports INSERT / DELETE / UPDATE /
+    MOVE operations and Ruby Canon's semantic DiffNodes. `match_by` is an
+    XML attribute name or JSON/YAML field path; `match` carries XML/HTML
+    per-dimension options (`comments`, `attribute_order`,
+    `attribute_values`, `text_content`, `element_position`).
+    """
+def semantic_diff_json(
+    format: str,
+    first: str | bytes,
+    second: str | bytes,
+    *,
+    profile: str = "default",
+    similarity_threshold: float = 0.95,
+    hash_matching: bool = True,
+    similarity_matching: bool = True,
+    propagation: bool = True,
+    match_by: str | None = None,
+    rename_detection: bool = False,
+    rename_threshold: float = 0.9,
+    move_matching: bool = False,
+    max_node_count: int = 100000,
+    match: dict[str, str] | None = None,
+) -> str:
+    """The semantic tree diff as compact JSON text (the Ruby semantic result shape)."""
+def semantic_equivalent(
+    format: str,
+    first: str | bytes,
+    second: str | bytes,
+    *,
+    profile: str = "default",
+    similarity_threshold: float = 0.95,
+    hash_matching: bool = True,
+    similarity_matching: bool = True,
+    propagation: bool = True,
+    match_by: str | None = None,
+    rename_detection: bool = False,
+    rename_threshold: float = 0.9,
+    move_matching: bool = False,
+    max_node_count: int = 100000,
+    match: dict[str, str] | None = None,
+) -> bool:
+    """True when `first` and `second` are semantically equivalent in `format`."""
 def patch(a: str | bytes, b: str | bytes, *, format: str = "json") -> str:
     """Generate a patch document taking `a` to `b` in `format`.
 
