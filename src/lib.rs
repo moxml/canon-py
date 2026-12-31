@@ -5,11 +5,13 @@
 //! JCS for JSON, Psych-byte YAML, the HTML canonical form), the canonical
 //! SHA-256 digests, the streaming canonical digest and canonical writer,
 //! the canonical-equivalence comparison with structured differences, the
-//! standard patch formats (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch,
-//! RFC 5261 XML Patch) and the structural three-way merge live in Rust
-//! and are bound here, never re-ported. Every conversion is
-//! Python-object shaping; every canon-rs failure is the contract's typed
-//! error raised as `ValueError`.
+//! semantic tree diff (signature-based matching producing INSERT /
+//! DELETE / UPDATE / MOVE operations), the standard patch formats
+//! (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch, RFC 5261 XML
+//! Patch) and the structural three-way merge live in Rust and are bound
+//! here, never re-ported. Every conversion is Python-object shaping;
+//! every canon-rs failure is the contract's typed error raised as
+//! `ValueError`.
 
 use canon_rs::merge::{merge as rs_merge, MergeResult as RsMergeResult};
 use canon_rs::patch::{self as rs_patch, PatchValue};
@@ -17,9 +19,16 @@ use canon_rs::{
     canonical_bytes as rs_canonical_bytes, canonical_digest as rs_canonical_digest,
     canonical_form_with as rs_canonical_form_with, diff_with_profile, equivalent_with_profile,
     jcs_canonicalize as rs_jcs_canonicalize, ruby_canonical_digest as rs_ruby_canonical_digest,
-    ruby_canonical_form as rs_ruby_canonical_form, CanonicalStream as RsCanonicalStream,
-    CanonicalizeOptions, ComparisonResult as RsComparisonResult, DiffValue,
-    Difference as RsDifference, DigestStream as RsDigestStream, Error, Format, Profile,
+    ruby_canonical_form as rs_ruby_canonical_form,
+    semantic_diff_json_with_options as rs_semantic_diff_json_with_options,
+    semantic_diff_with_options as rs_semantic_diff_with_options,
+    semantic_equivalent_with_options as rs_semantic_equivalent_with_options, AttributeOrder,
+    AttributeValues, CanonicalStream as RsCanonicalStream, CanonicalizeOptions, CommentsBehavior,
+    ComparisonResult as RsComparisonResult, CustomMatchOptions, DiffValue,
+    Difference as RsDifference, DigestStream as RsDigestStream, ElementPosition, Error, Format,
+    JsonNumber, JsonValue, MatchBy, Profile, SemanticDiffOptions,
+    SemanticDiffResult as RsSemanticDiffResult, SemanticDifference as RsSemanticDifference,
+    TextBehavior, XmlMatchOptions,
 };
 use pyo3::conversion::IntoPyObjectExt;
 use pyo3::exceptions::{PyOSError, PyTypeError, PyValueError};
@@ -107,6 +116,57 @@ fn optional_value(py: Python<'_>, value: Option<&DiffValue>) -> PyResult<Py<PyAn
         Some(value) => diff_value(py, value),
         None => Ok(py.None()),
     }
+}
+
+/// A canon-rs JSON value as a Python object: None/bool/int/float/str,
+/// lists for arrays, dicts for objects (the semantic result shape).
+fn json_value(py: Python<'_>, value: &JsonValue) -> PyResult<Py<PyAny>> {
+    match value {
+        JsonValue::Null => Ok(py.None()),
+        JsonValue::Bool(flag) => (*flag).into_py_any(py),
+        JsonValue::Number(JsonNumber::Int(number)) => (*number).into_py_any(py),
+        JsonValue::Number(JsonNumber::Float(number)) => (*number).into_py_any(py),
+        JsonValue::String(text) => text.as_str().into_py_any(py),
+        JsonValue::Array(items) => {
+            let list = PyList::empty(py);
+            for item in items {
+                list.append(json_value(py, item)?)?;
+            }
+            list.into_py_any(py)
+        }
+        JsonValue::Object(entries) => {
+            let dict = PyDict::new(py);
+            for (key, item) in entries {
+                dict.set_item(key.as_str(), json_value(py, item)?)?;
+            }
+            dict.into_py_any(py)
+        }
+    }
+}
+
+/// One member of a canon-rs JSON object as a Python object (None when
+/// absent).
+fn json_member(py: Python<'_>, value: &JsonValue, key: &str) -> PyResult<Py<PyAny>> {
+    match value.get(key) {
+        Some(member) => json_value(py, member),
+        None => Ok(py.None()),
+    }
+}
+
+/// An attribute list as a Python dict (document order preserved), or
+/// None when that side is absent.
+fn attributes_object(
+    py: Python<'_>,
+    attributes: Option<&[(String, String)]>,
+) -> PyResult<Py<PyAny>> {
+    let Some(attributes) = attributes else {
+        return Ok(py.None());
+    };
+    let dict = PyDict::new(py);
+    for (key, value) in attributes {
+        dict.set_item(key.as_str(), value.as_str())?;
+    }
+    dict.into_py_any(py)
 }
 
 /// A patch-layer value as a Python object: null/bool/int/float/str,
@@ -356,6 +416,248 @@ impl ComparisonResult {
     }
 }
 
+/// The eight semantic operation types (Ruby `Operation::TYPES`).
+const OPERATION_TYPES: [&str; 8] = [
+    "insert",
+    "delete",
+    "update",
+    "move",
+    "merge",
+    "split",
+    "upgrade",
+    "downgrade",
+];
+
+/// One difference in a semantic tree diff (Ruby Canon's semantic
+/// `DiffNode` shape): `path`, `dimension`, `reason`, `normative`,
+/// `serialized_before`, `serialized_after`, `attributes_before`,
+/// `attributes_after`.
+#[pyclass(name = "SemanticDifference")]
+pub struct SemanticDifference {
+    #[pyo3(get)]
+    path: Option<String>,
+    #[pyo3(get)]
+    dimension: String,
+    #[pyo3(get)]
+    reason: String,
+    #[pyo3(get)]
+    normative: bool,
+    #[pyo3(get)]
+    serialized_before: Option<String>,
+    #[pyo3(get)]
+    serialized_after: Option<String>,
+    #[pyo3(get)]
+    attributes_before: Py<PyAny>,
+    #[pyo3(get)]
+    attributes_after: Py<PyAny>,
+}
+
+impl SemanticDifference {
+    fn new(py: Python<'_>, difference: &RsSemanticDifference) -> PyResult<Self> {
+        Ok(SemanticDifference {
+            path: difference.path.clone(),
+            dimension: difference.dimension.clone(),
+            reason: difference.reason.clone(),
+            normative: difference.normative,
+            serialized_before: difference.serialized_before.clone(),
+            serialized_after: difference.serialized_after.clone(),
+            attributes_before: attributes_object(py, difference.attributes_before.as_deref())?,
+            attributes_after: attributes_object(py, difference.attributes_after.as_deref())?,
+        })
+    }
+}
+
+#[pymethods]
+impl SemanticDifference {
+    fn __repr__(&self) -> String {
+        format!(
+            "<canon.SemanticDifference dimension={} normative={}>",
+            self.dimension, self.normative
+        )
+    }
+
+    /// The difference as a plain dict (the Ruby semantic result shape).
+    fn to_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let dict = PyDict::new(py);
+        dict.set_item("path", self.path.as_deref())?;
+        dict.set_item("dimension", &self.dimension)?;
+        dict.set_item("reason", &self.reason)?;
+        dict.set_item("normative", self.normative)?;
+        dict.set_item("serialized_before", self.serialized_before.as_deref())?;
+        dict.set_item("serialized_after", self.serialized_after.as_deref())?;
+        dict.set_item("attributes_before", self.attributes_before.bind(py))?;
+        dict.set_item("attributes_after", self.attributes_after.bind(py))?;
+        Ok(dict)
+    }
+}
+
+/// Result of a semantic tree diff: `format`, `profile`, `equivalent`,
+/// `summary`, `differences` (`SemanticDifference`s), `operations` and
+/// `matches` (dicts), `statistics` and `matcher` (dicts), plus the
+/// normative/informative views and `to_dict()`.
+#[pyclass(name = "SemanticDiffResult")]
+pub struct SemanticDiffResult {
+    format: String,
+    profile: String,
+    profile_definition: Option<String>,
+    equivalent: bool,
+    summary: String,
+    differences: Vec<Py<SemanticDifference>>,
+    json: JsonValue,
+}
+
+fn semantic_result(py: Python<'_>, result: RsSemanticDiffResult) -> PyResult<SemanticDiffResult> {
+    let mut differences = Vec::with_capacity(result.differences.len());
+    for difference in &result.differences {
+        differences.push(Py::new(py, SemanticDifference::new(py, difference)?)?);
+    }
+    let summary = result.summary();
+    let json = result.to_json_value();
+    Ok(SemanticDiffResult {
+        format: result.format.as_str().to_owned(),
+        profile: result.profile.as_str().to_owned(),
+        profile_definition: result.profile_definition,
+        equivalent: result.equivalent,
+        summary,
+        differences,
+        json,
+    })
+}
+
+#[pymethods]
+impl SemanticDiffResult {
+    /// Compared format name.
+    #[getter]
+    fn format(&self) -> String {
+        self.format.clone()
+    }
+
+    /// Profile name the diff ran under.
+    #[getter]
+    fn profile(&self) -> String {
+        self.profile.clone()
+    }
+
+    #[getter]
+    fn profile_definition(&self) -> Option<String> {
+        self.profile_definition.clone()
+    }
+
+    /// True when no normative difference exists.
+    #[getter]
+    fn equivalent(&self) -> bool {
+        self.equivalent
+    }
+
+    /// Ruby Canon's one-line summary of the diff.
+    #[getter]
+    fn summary(&self) -> String {
+        self.summary.clone()
+    }
+
+    /// Every semantic difference, normative and informative.
+    #[getter]
+    fn differences(&self, py: Python<'_>) -> Vec<Py<SemanticDifference>> {
+        self.differences.iter().map(|d| d.clone_ref(py)).collect()
+    }
+
+    /// Detected semantic operations as dicts (`type` is `insert`,
+    /// `delete`, `update`, `move`, `merge`, `split`, `upgrade` or
+    /// `downgrade`, with the operation's populated fields).
+    #[getter]
+    fn operations(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        json_member(py, &self.json, "operations")
+    }
+
+    /// Matching statistics (Ruby `tree_diff_statistics` keys).
+    #[getter]
+    fn statistics(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        json_member(py, &self.json, "statistics")
+    }
+
+    /// Matched node pairs (`a`, `b`, `a_label`, `b_label`).
+    #[getter]
+    fn matches(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        json_member(py, &self.json, "matches")
+    }
+
+    /// canon-rs matcher phase counters (`keyed_matches`, `lcs_matches`,
+    /// `move_matches`, `rename_matches`).
+    #[getter]
+    fn matcher(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        json_member(py, &self.json, "matcher")
+    }
+
+    fn is_equivalent(&self) -> bool {
+        self.equivalent
+    }
+
+    /// The differences that affect equivalence.
+    fn normative_differences(&self, py: Python<'_>) -> Vec<Py<SemanticDifference>> {
+        self.selected(py, true)
+    }
+
+    /// The differences tracked but excluded from equivalence.
+    fn informative_differences(&self, py: Python<'_>) -> Vec<Py<SemanticDifference>> {
+        self.selected(py, false)
+    }
+
+    /// Operations of `kind` (`"insert"`, `"delete"`, `"update"`,
+    /// `"move"`, `"merge"`, `"split"`, `"upgrade"` or `"downgrade"`).
+    fn operations_of(&self, py: Python<'_>, kind: &str) -> PyResult<Py<PyAny>> {
+        if !OPERATION_TYPES.contains(&kind) {
+            return Err(PyValueError::new_err(format!(
+                "unknown operation type '{kind}' (expected insert, delete, update, move, merge, split, upgrade or downgrade)"
+            )));
+        }
+        let list = PyList::empty(py);
+        if let Some(JsonValue::Array(operations)) = self.json.get("operations") {
+            for operation in operations {
+                let matches = matches!(
+                    operation.get("type"),
+                    Some(JsonValue::String(label)) if label == kind
+                );
+                if matches {
+                    list.append(json_value(py, operation)?)?;
+                }
+            }
+        }
+        list.into_py_any(py)
+    }
+
+    /// The result as a plain dict (the Ruby semantic result shape:
+    /// `format`, `algorithm`, `profile`, `profile_definition`,
+    /// `equivalent`, `summary`, `differences`, `operations`,
+    /// `statistics`, `matches`, `matcher`).
+    fn to_dict(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        json_value(py, &self.json)
+    }
+
+    fn __len__(&self) -> usize {
+        self.differences.len()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "<canon.SemanticDiffResult format={} profile={} equivalent={} differences={}>",
+            self.format,
+            self.profile,
+            self.equivalent,
+            self.differences.len()
+        )
+    }
+}
+
+impl SemanticDiffResult {
+    fn selected(&self, py: Python<'_>, normative: bool) -> Vec<Py<SemanticDifference>> {
+        self.differences
+            .iter()
+            .filter(|difference| difference.borrow(py).normative == normative)
+            .map(|difference| difference.clone_ref(py))
+            .collect()
+    }
+}
+
 /// The canon-py package version.
 #[pyfunction]
 fn version() -> &'static str {
@@ -462,6 +764,306 @@ fn diff(
     )
     .map_err(canon_err)?;
     comparison_result(py, result)
+}
+
+/// XML/HTML per-dimension match options (`match` dict values) applied
+/// over the preset `profile`.
+fn custom_match_options(
+    format: Format,
+    profile: Profile,
+    match_options: &Bound<'_, PyDict>,
+) -> PyResult<CustomMatchOptions> {
+    if matches!(format, Format::Json | Format::Yaml | Format::String) {
+        return Err(PyValueError::new_err(
+            "match options are only supported for XML and HTML semantic diffs",
+        ));
+    }
+    let mut xml = XmlMatchOptions::from_profile(profile);
+    for (key, value) in match_options.iter() {
+        let key: String = key.extract()?;
+        let value: String = value.extract()?;
+        match key.as_str() {
+            "comments" => {
+                xml.comments = match value.as_str() {
+                    "strict" => CommentsBehavior::Strict,
+                    "ignore" => CommentsBehavior::Ignore,
+                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
+                };
+            }
+            "attribute_order" => {
+                xml.attribute_order = match value.as_str() {
+                    "strict" => AttributeOrder::Strict,
+                    "ignore" => AttributeOrder::Ignore,
+                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
+                };
+            }
+            "attribute_values" => {
+                xml.attribute_values = match value.as_str() {
+                    "strict" => AttributeValues::Strict,
+                    "normalize" => AttributeValues::Normalize,
+                    other => return Err(invalid_match_value(&key, other, "strict or normalize")),
+                };
+            }
+            "text_content" => {
+                xml.text_content = match value.as_str() {
+                    "strict" => TextBehavior::Strict,
+                    "normalize" => TextBehavior::Normalize,
+                    other => return Err(invalid_match_value(&key, other, "strict or normalize")),
+                };
+            }
+            "element_position" => {
+                xml.element_position = match value.as_str() {
+                    "strict" => ElementPosition::Strict,
+                    "ignore" => ElementPosition::Ignore,
+                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
+                };
+            }
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown match option '{other}' (expected comments, attribute_order, attribute_values, text_content or element_position)"
+                )));
+            }
+        }
+    }
+    Ok(CustomMatchOptions::Xml(xml))
+}
+
+fn invalid_match_value(key: &str, value: &str, expected: &str) -> PyErr {
+    PyValueError::new_err(format!(
+        "invalid value '{value}' for match option '{key}' (expected {expected})"
+    ))
+}
+
+/// Parses the semantic-diff keyword options into canon-rs
+/// `SemanticDiffOptions`.
+#[allow(clippy::too_many_arguments)]
+fn semantic_options(
+    format: Format,
+    profile: &str,
+    similarity_threshold: f64,
+    hash_matching: bool,
+    similarity_matching: bool,
+    propagation: bool,
+    match_by: Option<&str>,
+    rename_detection: bool,
+    rename_threshold: f64,
+    move_matching: bool,
+    max_node_count: i64,
+    match_options: Option<&Bound<'_, PyDict>>,
+) -> PyResult<SemanticDiffOptions> {
+    if max_node_count < 0 {
+        return Err(PyValueError::new_err("max_node_count must be at least 0"));
+    }
+    let profile = profile_from(profile)?;
+    let mut options = SemanticDiffOptions {
+        profile,
+        similarity_threshold,
+        hash_matching,
+        similarity_matching,
+        propagation,
+        rename_detection,
+        rename_threshold,
+        move_matching,
+        max_node_count: max_node_count as usize,
+        ..SemanticDiffOptions::default()
+    };
+    if let Some(spec) = match_by {
+        options.match_by = Some(MatchBy::parse(format, spec));
+    }
+    if let Some(match_options) = match_options {
+        options.custom = Some(custom_match_options(format, profile, match_options)?);
+    }
+    Ok(options)
+}
+
+/// The semantic tree diff of `first` and `second` in `format` (XML,
+/// JSON, YAML or HTML): signature and subtree-hash matching reporting
+/// INSERT / DELETE / UPDATE / MOVE operations and Ruby Canon's semantic
+/// DiffNodes.
+///
+/// Keyword options: `profile`; `similarity_threshold` (default 0.95,
+/// similarity must be strictly greater); `hash_matching`,
+/// `similarity_matching`, `propagation` (default True); `match_by` (XML
+/// attribute name or JSON/YAML field path); `rename_detection` (default
+/// False) with `rename_threshold` (default 0.9); `move_matching`
+/// (default False); `max_node_count` (default 100000, 0 disables the
+/// check); `match` (XML/HTML per-dimension match options: `comments`,
+/// `attribute_order`, `attribute_values`, `text_content`,
+/// `element_position`).
+#[pyfunction]
+#[pyo3(signature = (
+    format,
+    first,
+    second,
+    *,
+    profile = "default",
+    similarity_threshold = 0.95,
+    hash_matching = true,
+    similarity_matching = true,
+    propagation = true,
+    match_by = None,
+    rename_detection = false,
+    rename_threshold = 0.9,
+    move_matching = false,
+    max_node_count = 100_000,
+    r#match = None,
+))]
+#[allow(clippy::too_many_arguments)]
+fn semantic_diff(
+    py: Python<'_>,
+    format: &str,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: &str,
+    similarity_threshold: f64,
+    hash_matching: bool,
+    similarity_matching: bool,
+    propagation: bool,
+    match_by: Option<&str>,
+    rename_detection: bool,
+    rename_threshold: f64,
+    move_matching: bool,
+    max_node_count: i64,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<SemanticDiffResult> {
+    let format = format_from(format)?;
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    let options = semantic_options(
+        format,
+        profile,
+        similarity_threshold,
+        hash_matching,
+        similarity_matching,
+        propagation,
+        match_by,
+        rename_detection,
+        rename_threshold,
+        move_matching,
+        max_node_count,
+        r#match,
+    )?;
+    let result =
+        rs_semantic_diff_with_options(format, &first, &second, &options).map_err(canon_err)?;
+    semantic_result(py, result)
+}
+
+/// The semantic tree diff as compact JSON text (the Ruby semantic
+/// result shape: `format`, `algorithm`, `profile`, `profile_definition`,
+/// `equivalent`, `summary`, `differences`, `operations`, `statistics`,
+/// `matches`, `matcher`). Takes the same keyword options as
+/// `semantic_diff`.
+#[pyfunction]
+#[pyo3(signature = (
+    format,
+    first,
+    second,
+    *,
+    profile = "default",
+    similarity_threshold = 0.95,
+    hash_matching = true,
+    similarity_matching = true,
+    propagation = true,
+    match_by = None,
+    rename_detection = false,
+    rename_threshold = 0.9,
+    move_matching = false,
+    max_node_count = 100_000,
+    r#match = None,
+))]
+#[allow(clippy::too_many_arguments)]
+fn semantic_diff_json(
+    format: &str,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: &str,
+    similarity_threshold: f64,
+    hash_matching: bool,
+    similarity_matching: bool,
+    propagation: bool,
+    match_by: Option<&str>,
+    rename_detection: bool,
+    rename_threshold: f64,
+    move_matching: bool,
+    max_node_count: i64,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<String> {
+    let format = format_from(format)?;
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    let options = semantic_options(
+        format,
+        profile,
+        similarity_threshold,
+        hash_matching,
+        similarity_matching,
+        propagation,
+        match_by,
+        rename_detection,
+        rename_threshold,
+        move_matching,
+        max_node_count,
+        r#match,
+    )?;
+    rs_semantic_diff_json_with_options(format, &first, &second, &options).map_err(canon_err)
+}
+
+/// True when `first` and `second` are semantically equivalent in
+/// `format` under the given options. Takes the same keyword options as
+/// `semantic_diff`.
+#[pyfunction]
+#[pyo3(signature = (
+    format,
+    first,
+    second,
+    *,
+    profile = "default",
+    similarity_threshold = 0.95,
+    hash_matching = true,
+    similarity_matching = true,
+    propagation = true,
+    match_by = None,
+    rename_detection = false,
+    rename_threshold = 0.9,
+    move_matching = false,
+    max_node_count = 100_000,
+    r#match = None,
+))]
+#[allow(clippy::too_many_arguments)]
+fn semantic_equivalent(
+    format: &str,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: &str,
+    similarity_threshold: f64,
+    hash_matching: bool,
+    similarity_matching: bool,
+    propagation: bool,
+    match_by: Option<&str>,
+    rename_detection: bool,
+    rename_threshold: f64,
+    move_matching: bool,
+    max_node_count: i64,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<bool> {
+    let format = format_from(format)?;
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    let options = semantic_options(
+        format,
+        profile,
+        similarity_threshold,
+        hash_matching,
+        similarity_matching,
+        propagation,
+        match_by,
+        rename_detection,
+        rename_threshold,
+        move_matching,
+        max_node_count,
+        r#match,
+    )?;
+    rs_semantic_equivalent_with_options(format, &first, &second, &options).map_err(canon_err)
 }
 
 /// Generate a patch document taking `a` to `b` in `format` (`"json"`,
@@ -806,6 +1408,8 @@ fn canonicalize_file<'py>(
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Difference>()?;
     m.add_class::<ComparisonResult>()?;
+    m.add_class::<SemanticDifference>()?;
+    m.add_class::<SemanticDiffResult>()?;
     m.add("DEFAULT_CHUNK_SIZE", DEFAULT_CHUNK_SIZE)?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
     m.add_function(wrap_pyfunction!(canonical_form, m)?)?;
@@ -816,6 +1420,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(jcs_canonicalize, m)?)?;
     m.add_function(wrap_pyfunction!(equivalent, m)?)?;
     m.add_function(wrap_pyfunction!(diff, m)?)?;
+    m.add_function(wrap_pyfunction!(semantic_diff, m)?)?;
+    m.add_function(wrap_pyfunction!(semantic_diff_json, m)?)?;
+    m.add_function(wrap_pyfunction!(semantic_equivalent, m)?)?;
     m.add_function(wrap_pyfunction!(patch, m)?)?;
     m.add_function(wrap_pyfunction!(apply_patch, m)?)?;
     m.add_function(wrap_pyfunction!(merge_patch, m)?)?;

@@ -2,10 +2,11 @@
 
 The Python runtime of [canon](https://github.com/moxml/canon) — canonical
 forms, canonical SHA-256 digests (in-memory and streaming), canonical
-equivalence comparison with structured differences, the standard patch
-formats (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch, RFC 5261 XML
-Patch) and the structural three-way merge for XML, JSON, YAML and HTML,
-bound through **PyO3**.
+equivalence comparison with structured differences, the semantic tree
+diff (signature-based matching producing INSERT / DELETE / UPDATE / MOVE
+operations), the standard patch formats (RFC 6902 JSON Patch, RFC 7396
+JSON Merge Patch, RFC 5261 XML Patch) and the structural three-way merge
+for XML, JSON, YAML and HTML, bound through **PyO3**.
 
 The runtime is a binding over [canon-rs](https://github.com/moxml/canon-rs)
 (the one Rust implementation of the contract, itself pinned byte for byte
@@ -81,6 +82,28 @@ result.informative_differences()    # tracked, but excluded from equivalence
 result.summary                   # Ruby Canon's one-line summary
 result.to_dict()                   # JSON-serializable shape
 
+# Semantic tree diff: signature and subtree-hash matching reporting
+# INSERT / DELETE / UPDATE / MOVE operations
+semantic = canon.semantic_diff(
+    "xml", "<root><child>old</child></root>", "<root><child>new</child></root>"
+)
+semantic.equivalent               # False
+semantic.operations                # [{"type": "update", "path": ..., "changes": ...}]
+semantic.differences               # [SemanticDifference(...)]
+semantic.statistics                # matching phase counts
+semantic.to_dict()                 # Ruby semantic result shape
+canon.semantic_equivalent("json", '{"a":1}', '{"a":1}')  # True
+canon.semantic_diff_json("xml", "<r><a/></r>", "<r><a/></r>")  # compact JSON text
+canon.semantic_diff(
+    "xml",
+    '<root><item id="a"/><item id="c"/></root>',
+    '<root><item id="a"/><item id="b"/><item id="c"/></root>',
+    match_by="id",                 # keyed matching: one insert, no cascade
+)
+canon.semantic_diff(
+    "xml", "<root><a>1</a></root>", "<root><b>1</b></root>", rename_detection=True
+)
+
 # Standard patch formats: RFC 6902 JSON Patch (JSON/YAML) and RFC 5261
 # XML Patch. JSON/YAML operations are compact JSON Patch text.
 ops = canon.patch('{"a":1,"b":2}', '{"a":1,"b":3}')   # [{"op":"replace","path":"/b","value":3}]
@@ -151,6 +174,39 @@ result["conflicts"]                 # [] when clean; entries carry path/reason/b
   `len()`.
 - `Difference` — `path`, `dimension`, `code` (Ruby Canon's snake_case
   diff codes), `reason`, `value_a`, `value_b`, `normative`, `to_dict()`.
+- `semantic_diff(format, first, second, *, profile="default",
+  similarity_threshold=0.95, hash_matching=True, similarity_matching=True,
+  propagation=True, match_by=None, rename_detection=False,
+  rename_threshold=0.9, move_matching=False, max_node_count=100000,
+  match=None)` — the semantic tree diff of XML, JSON, YAML or HTML:
+  a `SemanticDiffResult` (`format`, `profile`, `profile_definition`,
+  `equivalent`, `summary`, `differences` as `SemanticDifference` objects,
+  `operations` as dicts keyed by `type` — `insert`, `delete`, `update`,
+  `move`, `merge`, `split`, `upgrade`, `downgrade` — plus `statistics`,
+  `matches` and `matcher`, with `is_equivalent()`,
+  `normative_differences()`, `informative_differences()`,
+  `operations_of(kind)`, `to_dict()` and `len()`). `match_by` aligns
+  children by identity (XML/HTML attribute name such as `id` or `xml:id`;
+  JSON/YAML field path such as `id` or `metadata.name`);
+  `move_matching` reports hash-identical moved subtrees as MOVE and
+  `rename_detection` reports same-parent label changes as UPDATE (both
+  off by default, matching Ruby's delete+insert output); `match` sets
+  XML/HTML per-dimension options over the profile — `comments`,
+  `attribute_order` (`strict`/`ignore`), `attribute_values`,
+  `text_content` (`strict`/`normalize`) and `element_position`
+  (`strict`/`ignore`); `max_node_count` limits the tree size (`0`
+  disables the check).
+- `SemanticDifference` — `path`, `dimension`, `reason`, `normative`,
+  `serialized_before`, `serialized_after`, `attributes_before`,
+  `attributes_after`, `to_dict()`.
+- `semantic_diff_json(format, first, second, *, ...)` — the same options
+  as `semantic_diff`; the result as compact JSON text (the Ruby semantic
+  result shape: `format`, `algorithm`, `profile`, `profile_definition`,
+  `equivalent`, `summary`, `differences`, `operations`, `statistics`,
+  `matches`, `matcher`).
+- `semantic_equivalent(format, first, second, *, ...)` — the same
+  options as `semantic_diff`; True when the documents are semantically
+  equivalent.
 - `patch(a, b, *, format="json")` — generate a patch taking `a` to `b`:
   RFC 6902 operations as compact JSON text for JSON and YAML, an RFC 5261
   `<diff>` document for XML.
@@ -185,8 +241,9 @@ The wheel ships `py.typed` and `_native.pyi` type stubs for the compiled
 module, so type checkers see the full API.
 
 The per-dimension custom match options of the Rust crate
-(`XmlMatchOptions`, `ProfileDefinition`) are not bound yet; the seven
-profiles above cover the Ruby gem's named profiles.
+(`XmlMatchOptions`, `ProfileDefinition`) are not bound on the DOM `diff`
+yet; the seven profiles above cover the Ruby gem's named profiles, and
+`semantic_diff` accepts the XML/HTML match dimensions through `match`.
 
 ## Conformance
 
@@ -195,7 +252,12 @@ through the bindings — XML C14N vectors (with and without comments),
 JSON JCS vectors and refusals, Ruby's JSON formatter vectors, YAML
 canonical forms and refusals, digest stability pins, equivalence across
 every profile, structured diffs, and the HTML canonical forms and
-equivalence rows. `tests/test_identity.py` drives the cross-runtime
+equivalence rows. `tests/test_semantic.py` drives every row of the corpus `semantic_diff`
+section (canon-rs 0.1.9: 40 rows across XML, JSON, YAML and HTML,
+including the custom-match `comments: ignore` rows) and pins the
+semantic API: profiles, `match` options, keyed `match_by` matching,
+move/rename detection, thresholds, node limits and the error surface.
+`tests/test_identity.py` drives the cross-runtime
 `digests`, `patch` and `streaming_digests` sections of the same corpus
 (`patch_generate`, `patch_apply`, `merge_apply`, `merge_generate`, plus
 the digest stability and digest rows through the streaming lane);
@@ -206,7 +268,7 @@ shapes from canon-rs `tests/merge.rs` (canon-rs has no shared corpus
 section for the structural merge yet). The corpus is generated from the
 Ruby gem; the dataset under `tests/data/` is a snapshot of
 `moxml/canon-rs` `tests/fixtures/{conformance,html_conformance}.json`
-(synced with canon-rs 0.1.8), and the `corpus-drift` CI job compares the
+(synced with canon-rs 0.1.9), and the `corpus-drift` CI job compares the
 snapshot against canon-rs main so a canonical-form change on any side
 lands as a red run.
 
