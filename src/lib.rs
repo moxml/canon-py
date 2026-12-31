@@ -8,17 +8,23 @@
 //! semantic tree diff (signature-based matching producing INSERT /
 //! DELETE / UPDATE / MOVE operations), the standard patch formats
 //! (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch, RFC 5261 XML
-//! Patch) and the structural three-way merge live in Rust and are bound
-//! here, never re-ported. Every conversion is Python-object shaping;
-//! every canon-rs failure is the contract's typed error raised as
-//! `ValueError`.
+//! Patch), the structural three-way merge, deterministic CBOR
+//! (RFC 8949 Section 4.2.1) and RDF Dataset Canonicalization 1.0
+//! (RDFC-1.0 for N-Quads) live in Rust and are bound here, never
+//! re-ported. Every conversion is Python-object shaping; every canon-rs
+//! failure is the contract's typed error raised as `ValueError`.
 
 use canon_rs::merge::{merge as rs_merge, MergeResult as RsMergeResult};
 use canon_rs::patch::{self as rs_patch, PatchValue};
 use canon_rs::{
     canonical_bytes as rs_canonical_bytes, canonical_digest as rs_canonical_digest,
-    canonical_form_with as rs_canonical_form_with, diff_with_profile, equivalent_with_profile,
-    jcs_canonicalize as rs_jcs_canonicalize, ruby_canonical_digest as rs_ruby_canonical_digest,
+    canonical_form_with as rs_canonical_form_with,
+    cbor_canonical_digest as rs_cbor_canonical_digest,
+    cbor_canonical_form as rs_cbor_canonical_form, cbor_diff as rs_cbor_diff,
+    cbor_equivalent as rs_cbor_equivalent, diff_with_profile, equivalent_with_profile,
+    jcs_canonicalize as rs_jcs_canonicalize, rdfc_canonical_digest as rs_rdfc_canonical_digest,
+    rdfc_canonicalize as rs_rdfc_canonicalize, rdfc_diff as rs_rdfc_diff,
+    rdfc_equivalent as rs_rdfc_equivalent, ruby_canonical_digest as rs_ruby_canonical_digest,
     ruby_canonical_form as rs_ruby_canonical_form,
     semantic_diff_json_with_options as rs_semantic_diff_json_with_options,
     semantic_diff_with_options as rs_semantic_diff_with_options,
@@ -1404,6 +1410,158 @@ fn canonicalize_file<'py>(
     })
 }
 
+// -- deterministic CBOR (RFC 8949 Section 4.2.1) ---------------------------
+
+/// Binary document: accepts `bytes` or `bytearray`.
+fn binary_input(input: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<u8>> {
+    if let Ok(bytes) = input.cast::<PyBytes>() {
+        return Ok(bytes.as_bytes().to_vec());
+    }
+    if let Ok(bytearray) = input.cast::<PyByteArray>() {
+        return Ok(bytearray.to_vec());
+    }
+    Err(PyTypeError::new_err(format!(
+        "{name} must be bytes or bytearray"
+    )))
+}
+
+/// The RFC 8949 Section 4.2.1 deterministic encoding of any well-formed
+/// CBOR `input` (definite or indefinite length, preferred or
+/// non-preferred serialization): the shortest-form re-encoding, with
+/// map keys sorted by their deterministic encodings, floats in their
+/// shortest binary16/32/64 form (every NaN canonical `f97e00`) and
+/// definite lengths only.
+///
+/// Refuses malformed CBOR, duplicate map keys and input past the nesting
+/// depth (128) or node count (1,000,000) limits with `ValueError`.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn cbor_canonical_form<'py>(
+    py: Python<'py>,
+    input: &Bound<'_, PyAny>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = binary_input(input, "input")?;
+    let canonical = rs_cbor_canonical_form(&bytes).map_err(canon_err)?;
+    Ok(PyBytes::new(py, &canonical))
+}
+
+/// Lowercase SHA-256 hex of the deterministic CBOR encoding of `input`.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn cbor_canonical_digest(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let bytes = binary_input(input, "input")?;
+    rs_cbor_canonical_digest(&bytes).map_err(canon_err)
+}
+
+/// True when two CBOR documents share one canonical form: maps compare
+/// key-order-insensitively, all NaNs are equal, `-0.0` and `+0.0` are
+/// distinct, and integers and floats are different types.
+#[pyfunction]
+#[pyo3(signature = (first, second))]
+fn cbor_equivalent(first: &Bound<'_, PyAny>, second: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let first = binary_input(first, "first")?;
+    let second = binary_input(second, "second")?;
+    rs_cbor_equivalent(&first, &second).map_err(canon_err)
+}
+
+/// Structured comparison of two CBOR documents over the data model:
+/// a dict with `equivalent` and `differences` (each a dict with `path`,
+/// `kind` — `missing_node`, `extra_node`, `type_mismatch` or
+/// `value_mismatch` — `message`, `value_a`, `value_b`; absent items are
+/// None).
+#[pyfunction]
+#[pyo3(signature = (first, second))]
+fn cbor_diff<'py>(
+    py: Python<'py>,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let first = binary_input(first, "first")?;
+    let second = binary_input(second, "second")?;
+    let result = rs_cbor_diff(&first, &second).map_err(canon_err)?;
+    let differences = PyList::empty(py);
+    for difference in &result.differences {
+        let entry = PyDict::new(py);
+        entry.set_item("path", difference.path.as_str())?;
+        entry.set_item("kind", difference.kind.as_str())?;
+        entry.set_item("message", difference.message.as_str())?;
+        entry.set_item("value_a", difference.value_a.as_deref())?;
+        entry.set_item("value_b", difference.value_b.as_deref())?;
+        differences.append(entry)?;
+    }
+    let dict = PyDict::new(py);
+    dict.set_item("equivalent", result.equivalent)?;
+    dict.set_item("differences", differences)?;
+    Ok(dict)
+}
+
+// -- RDF Dataset Canonicalization 1.0 (RDFC-1.0) ---------------------------
+
+/// The W3C RDF Dataset Canonicalization 1.0 canonical N-Quads form of
+/// `input`: canonical blank node labels (`_:c14n0`, `_:c14n1`, ...),
+/// canonical N-Quads escaping and statements sorted into code point
+/// order, one per line ending ` .\n`.
+///
+/// Refuses malformed N-Quads, datasets that exhaust the Hash N-Degree
+/// Quads work budget (the dataset poisoning defense) and input past the
+/// quad count (1,000,000) or recursion depth (512) limits with
+/// `ValueError`.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn rdfc_canonicalize(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(input, "input")?;
+    rs_rdfc_canonicalize(&text).map_err(canon_err)
+}
+
+/// Lowercase SHA-256 hex of the canonical N-Quads form of `input`.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn rdfc_canonical_digest(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(input, "input")?;
+    rs_rdfc_canonical_digest(&text).map_err(canon_err)
+}
+
+/// True when two N-Quads documents describe equivalent RDF datasets
+/// (same canonical N-Quads form: blank node labels are renamed
+/// canonically; every other term must match term-for-term).
+#[pyfunction]
+#[pyo3(signature = (first, second))]
+fn rdfc_equivalent(first: &Bound<'_, PyAny>, second: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    rs_rdfc_equivalent(&first, &second).map_err(canon_err)
+}
+
+/// Structured comparison of two N-Quads documents over their canonical
+/// forms: a dict with `equivalent` and `differences` (each a dict with
+/// `graph` — `""` for the default graph, otherwise the canonical graph
+/// term — `kind` — `missing_quad` or `extra_quad` — `message` and
+/// `statement`).
+#[pyfunction]
+#[pyo3(signature = (first, second))]
+fn rdfc_diff<'py>(
+    py: Python<'py>,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    let result = rs_rdfc_diff(&first, &second).map_err(canon_err)?;
+    let differences = PyList::empty(py);
+    for difference in &result.differences {
+        let entry = PyDict::new(py);
+        entry.set_item("graph", difference.graph.as_str())?;
+        entry.set_item("kind", difference.kind.as_str())?;
+        entry.set_item("message", difference.message.as_str())?;
+        entry.set_item("statement", difference.statement.as_str())?;
+        differences.append(entry)?;
+    }
+    let dict = PyDict::new(py);
+    dict.set_item("equivalent", result.equivalent)?;
+    dict.set_item("differences", differences)?;
+    Ok(dict)
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Difference>()?;
@@ -1428,6 +1586,14 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(merge_patch, m)?)?;
     m.add_function(wrap_pyfunction!(merge_generate, m)?)?;
     m.add_function(wrap_pyfunction!(merge, m)?)?;
+    m.add_function(wrap_pyfunction!(cbor_canonical_form, m)?)?;
+    m.add_function(wrap_pyfunction!(cbor_canonical_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(cbor_equivalent, m)?)?;
+    m.add_function(wrap_pyfunction!(cbor_diff, m)?)?;
+    m.add_function(wrap_pyfunction!(rdfc_canonicalize, m)?)?;
+    m.add_function(wrap_pyfunction!(rdfc_canonical_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(rdfc_equivalent, m)?)?;
+    m.add_function(wrap_pyfunction!(rdfc_diff, m)?)?;
     m.add_function(wrap_pyfunction!(digest_io, m)?)?;
     m.add_function(wrap_pyfunction!(digest_file, m)?)?;
     m.add_function(wrap_pyfunction!(canonicalize_io, m)?)?;

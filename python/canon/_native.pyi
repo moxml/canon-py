@@ -241,6 +241,60 @@ def merge(
     are no conflicts), and `conflicts` (a list of dicts with `path`,
     `reason`, `base`, `ours`, `theirs`; absent values are None).
     """
+def cbor_canonical_form(input: bytes | bytearray) -> bytes:
+    """The RFC 8949 Section 4.2.1 deterministic encoding of any well-formed CBOR input.
+
+    Accepts definite or indefinite length and preferred or non-preferred
+    serialization; re-encodes with shortest-form arguments, map keys in
+    bytewise lexicographic order of their deterministic encodings, floats
+    in their shortest binary16/32/64 form (every NaN canonical `f97e00`)
+    and definite lengths only. Refuses malformed CBOR, duplicate map keys
+    and input past the nesting depth (128) or node count (1,000,000)
+    limits.
+    """
+def cbor_canonical_digest(input: bytes | bytearray) -> str:
+    """Lowercase SHA-256 hex of the deterministic CBOR encoding of `input`."""
+def cbor_equivalent(
+    first: bytes | bytearray,
+    second: bytes | bytearray,
+) -> bool:
+    """True when two CBOR documents share one canonical form.
+
+    Maps compare key-order-insensitively, all NaNs are equal, `-0.0` and
+    `+0.0` are distinct, and integers and floats are different types.
+    """
+def cbor_diff(
+    first: bytes | bytearray,
+    second: bytes | bytearray,
+) -> dict[str, Any]:
+    """Structured comparison of two CBOR documents over the data model.
+
+    Returns a dict with `equivalent` and `differences` (each a dict with
+    `path`, `kind` — `missing_node`, `extra_node`, `type_mismatch` or
+    `value_mismatch` — `message`, `value_a`, `value_b`; absent items are
+    None).
+    """
+def rdfc_canonicalize(input: str | bytes) -> str:
+    """The W3C RDF Dataset Canonicalization 1.0 canonical N-Quads form of `input`.
+
+    Canonical blank node labels (`_:c14n0`, `_:c14n1`, ...), canonical
+    N-Quads escaping and statements sorted into code point order, one per
+    line ending ` .\\n`. Refuses malformed N-Quads, datasets that exhaust
+    the Hash N-Degree Quads work budget and input past the quad count
+    (1,000,000) or recursion depth (512) limits.
+    """
+def rdfc_canonical_digest(input: str | bytes) -> str:
+    """Lowercase SHA-256 hex of the canonical N-Quads form of `input`."""
+def rdfc_equivalent(first: str | bytes, second: str | bytes) -> bool:
+    """True when two N-Quads documents describe equivalent RDF datasets."""
+def rdfc_diff(first: str | bytes, second: str | bytes) -> dict[str, Any]:
+    """Structured comparison of two N-Quads documents over their canonical forms.
+
+    Returns a dict with `equivalent` and `differences` (each a dict with
+    `graph` — `""` for the default graph, otherwise the canonical graph
+    term — `kind` — `missing_quad` or `extra_quad` — `message` and
+    `statement`).
+    """
 
 _Path = str | bytes | os.PathLike[str] | os.PathLike[bytes]
 
