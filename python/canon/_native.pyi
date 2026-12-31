@@ -1,6 +1,9 @@
 """Type stubs for canon._native, the compiled PyO3 module."""
 
-from typing import Any
+from typing import Any, BinaryIO
+import os
+
+DEFAULT_CHUNK_SIZE: int
 
 class Difference:
     """One structured difference between two documents."""
@@ -126,3 +129,51 @@ def merge(
     are no conflicts), and `conflicts` (a list of dicts with `path`,
     `reason`, `base`, `ours`, `theirs`; absent values are None).
     """
+
+_Path = str | bytes | os.PathLike[str] | os.PathLike[bytes]
+
+def digest_io(
+    file_like: BinaryIO | bytes | bytearray | str,
+    format: str,
+    *,
+    chunk_size: int = ...,
+) -> str:
+    """Streaming canonical digest: hash the canonical form in `format` while reading chunks.
+
+    `file_like` is a binary file-like object whose `read(chunk_size)` returns
+    `bytes`, or the document content as `bytes`, `bytearray` or `str`
+    (UTF-8). Reads are `chunk_size` bytes at a time (default
+    `DEFAULT_CHUNK_SIZE`, 64 KiB). The digest equals
+    `canonical_digest(format, whole)` for XML, YAML and HTML (JCS for JSON).
+    """
+def digest_file(
+    path: _Path,
+    format: str,
+    *,
+    chunk_size: int = ...,
+) -> str:
+    """Streaming canonical digest of a file path (see `digest_io`)."""
+def canonicalize_io(
+    reader: BinaryIO | bytes | bytearray | str,
+    writer: BinaryIO | bytearray,
+    format: str,
+    *,
+    chunk_size: int = ...,
+    with_comments: bool = False,
+) -> None:
+    """Streaming canonical writer: canonical bytes from `reader` into `writer`.
+
+    `reader` is a binary file-like object (`read(n)` returning `bytes`) or
+    the document content as `bytes`, `bytearray` or `str`; `writer` is a
+    binary file-like object (`write(bytes)`) or a `bytearray` to extend.
+    The bytes written equal `canonical_form(format, whole)`.
+    """
+def canonicalize_file(
+    src_path: _Path,
+    dst_path: _Path,
+    format: str,
+    *,
+    chunk_size: int = ...,
+    with_comments: bool = False,
+) -> None:
+    """Streaming canonical writer from a source file path to a destination path."""

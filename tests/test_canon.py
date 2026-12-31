@@ -58,6 +58,11 @@ def test_stub_declares_every_exported_name():
         for node in stub.body
         if isinstance(node, (ast.FunctionDef, ast.ClassDef))
     }
+    declared.update(
+        node.target.id
+        for node in stub.body
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+    )
     assert declared >= set(canon.__all__)
 
 

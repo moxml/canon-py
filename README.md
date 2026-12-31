@@ -1,10 +1,11 @@
 # canon-py
 
 The Python runtime of [canon](https://github.com/moxml/canon) — canonical
-forms, canonical SHA-256 digests, canonical-equivalence comparison with
-structured differences, the standard patch formats (RFC 6902 JSON Patch,
-RFC 7396 JSON Merge Patch, RFC 5261 XML Patch) and the structural
-three-way merge for XML, JSON, YAML and HTML, bound through **PyO3**.
+forms, canonical SHA-256 digests (in-memory and streaming), canonical
+equivalence comparison with structured differences, the standard patch
+formats (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch, RFC 5261 XML
+Patch) and the structural three-way merge for XML, JSON, YAML and HTML,
+bound through **PyO3**.
 
 The runtime is a binding over [canon-rs](https://github.com/moxml/canon-rs)
 (the one Rust implementation of the contract, itself pinned byte for byte
@@ -45,6 +46,17 @@ canon.canonical_form("html", "<p>hi</p>")              # <html><head></head><bod
 # Digests: lowercase SHA-256 hex of the canonical form
 canon.canonical_digest("xml", "<root/>")
 canon.canonical_bytes("yaml", "a: 1\n")
+
+# Streaming digest and canonical writer: hash / write the canonical form
+# while reading in chunks (default 64 KiB, DEFAULT_CHUNK_SIZE), never
+# holding the whole document. Accepts binary file-like objects, or the
+# document content as bytes/str.
+with open("doc.xml", "rb") as handle:
+    canon.digest_io(handle, "xml")                     # == canonical_digest("xml", whole)
+canon.digest_file("doc.yaml", "yaml")
+with open("doc.xml", "rb") as src, open("doc.c14n.xml", "wb") as dst:
+    canon.canonicalize_io(src, dst, "xml")             # == canonical_form("xml", whole)
+canon.canonicalize_file("doc.json", "doc.canon.json", "json")
 
 # Ruby Canon.format / Canon.digest parity (JSON differs: Ruby's sorted
 # pretty formatter, not JCS)
@@ -103,6 +115,27 @@ result["conflicts"]                 # [] when clean; entries carry path/reason/b
 - `canonical_digest(format, content)` — lowercase SHA-256 hex of the
   canonical form (matches `Canon.digest_xml` / `Canon.digest_yaml`; for
   JSON, the digest of the JCS form).
+- `digest_io(file_like, format, *, chunk_size=DEFAULT_CHUNK_SIZE)` —
+  streaming canonical digest: reads `file_like.read(chunk_size)` in a
+  loop (or the document content given as `bytes`, `bytearray` or `str`)
+  through the streaming state machine and returns the lowercase SHA-256
+  hex digest. Equal to `canonical_digest(format, whole)` for XML, YAML
+  and HTML; for JSON the streamed form is RFC 8785 JCS (the
+  `canonical_form("json", ...)` digest, as `canonical_digest` is).
+- `digest_file(path, format, *, chunk_size=DEFAULT_CHUNK_SIZE)` — the
+  file-path wrapper for `digest_io` (`str` or `os.PathLike`).
+- `canonicalize_io(reader, writer, format, *, chunk_size=DEFAULT_CHUNK_SIZE,
+  with_comments=False)` — streaming canonical writer: reads `reader`
+  (binary file-like, or `bytes`/`bytearray`/`str` content), writes the
+  canonical bytes to `writer` (binary file-like, or a `bytearray` to
+  extend), flushes a writer that has `flush()`, and returns `None`. The
+  bytes equal `canonical_form(format, whole)` (`with_comments=True`
+  retains XML comments).
+- `canonicalize_file(src_path, dst_path, format, *, chunk_size=...,
+  with_comments=False)` — the file-path wrapper for `canonicalize_io`
+  (creates or truncates `dst_path`).
+- `DEFAULT_CHUNK_SIZE` — 65,536 bytes, the Ruby
+  `Canon::Digest::DEFAULT_CHUNK_SIZE` read size.
 - `ruby_canonical_form(format, content)` / `ruby_canonical_digest(format,
   content)` — exact `Canon.format` / `Canon.digest` parity for every format
   (JSON: Ruby's sorted pretty formatter).
@@ -140,10 +173,13 @@ result["conflicts"]                 # [] when clean; entries carry path/reason/b
   every non-conflicting `theirs` change.
 
 `content`, `first`, `second` and the patch/merge arguments accept `str`
-or UTF-8 `bytes`. Every refusal (malformed input, unsupported format,
-unknown profile, a failed patch operation, an unrepresentable merge
-patch, a profile the format rejects) is raised as `ValueError`; a wrong
-argument type is a `TypeError`.
+or UTF-8 `bytes`. Every canon-rs refusal (malformed input, unsupported
+format, unknown profile, a failed patch operation, an unrepresentable
+merge patch, a profile the format rejects, a reader returning text) is
+raised as `ValueError` (or `TypeError` for a wrong argument type / a
+text-mode reader). Streaming reader, writer and file-open failures
+surface the Python exception they raised (`OSError`, `FileNotFoundError`,
+...).
 
 The wheel ships `py.typed` and `_native.pyi` type stubs for the compiled
 module, so type checkers see the full API.
@@ -160,16 +196,19 @@ JSON JCS vectors and refusals, Ruby's JSON formatter vectors, YAML
 canonical forms and refusals, digest stability pins, equivalence across
 every profile, structured diffs, and the HTML canonical forms and
 equivalence rows. `tests/test_identity.py` drives the cross-runtime
-`digests` and `patch` sections of the same corpus (`patch_generate`,
-`patch_apply`, `merge_apply`, `merge_generate`); `tests/test_merge.py`
-ports the structural merge semantics and conflict shapes from canon-rs
-`tests/merge.rs` (canon-rs has no shared corpus section for the
-structural merge yet). The corpus is generated from the Ruby gem; the
-dataset under `tests/data/` is a snapshot of `moxml/canon-rs`
-`tests/fixtures/{conformance,html_conformance}.json` (synced with
-canon-rs 0.1.7), and the `corpus-drift` CI job compares the snapshot
-against canon-rs main so a canonical-form change on any side lands as a
-red run.
+`digests`, `patch` and `streaming_digests` sections of the same corpus
+(`patch_generate`, `patch_apply`, `merge_apply`, `merge_generate`, plus
+the digest stability and digest rows through the streaming lane);
+`tests/test_streaming.py` covers the streaming API surface (chunked
+reads, chunk-size independence, file paths, writers, error paths);
+`tests/test_merge.py` ports the structural merge semantics and conflict
+shapes from canon-rs `tests/merge.rs` (canon-rs has no shared corpus
+section for the structural merge yet). The corpus is generated from the
+Ruby gem; the dataset under `tests/data/` is a snapshot of
+`moxml/canon-rs` `tests/fixtures/{conformance,html_conformance}.json`
+(synced with canon-rs 0.1.8), and the `corpus-drift` CI job compares the
+snapshot against canon-rs main so a canonical-form change on any side
+lands as a red run.
 
 ## Development
 
@@ -187,10 +226,10 @@ requirement — no cmake, no system libraries, no library paths.
 ## Cross-runtime identity
 
 The shared canon-rs conformance corpus (`tests/data/`) carries the
-cross-runtime `digests` and `patch` sections; `tests/test_identity.py`
-asserts both through the bindings, and CI calls the reusable
-`moxml/canon-rs` identity workflow (Ruby gem, Rust crate and these
-Python bindings against the same corpus).
+cross-runtime `digests`, `patch` and `streaming_digests` sections;
+`tests/test_identity.py` asserts all three through the bindings, and CI
+calls the reusable `moxml/canon-rs` identity workflow (Ruby gem, Rust
+crate and these Python bindings against the same corpus).
 
 ## Release
 
