@@ -6,7 +6,9 @@ equivalence comparison with structured differences, the semantic tree
 diff (signature-based matching producing INSERT / DELETE / UPDATE / MOVE
 operations), the standard patch formats (RFC 6902 JSON Patch, RFC 7396
 JSON Merge Patch, RFC 5261 XML Patch) and the structural three-way merge
-for XML, JSON, YAML and HTML, bound through **PyO3**.
+for XML, JSON, YAML and HTML, deterministic CBOR (RFC 8949 Section
+4.2.1) and RDF Dataset Canonicalization 1.0 (RDFC-1.0 for N-Quads),
+bound through **PyO3**.
 
 The runtime is a binding over [canon-rs](https://github.com/moxml/canon-rs)
 (the one Rust implementation of the contract, itself pinned byte for byte
@@ -125,6 +127,22 @@ result = canon.merge(
 result["clean"]                     # True
 result["merged"]                    # {"a":1,"b":{"c":9,"d":4}}  (canonical form)
 result["conflicts"]                 # [] when clean; entries carry path/reason/base/ours/theirs
+
+# Deterministic CBOR (RFC 8949 Section 4.2.1): canonical bytes, digest,
+# equivalence and structured differences
+canon.cbor_canonical_form(bytes.fromhex("a2616202616101"))   # b'\xa2aa\x01ab\x02'
+canon.cbor_canonical_digest(bytes.fromhex("bf61610161629f0203ffff"))
+canon.cbor_equivalent(bytes.fromhex("f90000"), bytes.fromhex("f98000"))  # False (0.0 vs -0.0)
+canon.cbor_diff(bytes.fromhex("a26161820102616203"), bytes.fromhex("a26161830104056163f5"))
+# {"equivalent": False, "differences": [{"path": "/a/1", "kind": "value_mismatch", ...}, ...]}
+
+# RDF Dataset Canonicalization 1.0 (RDFC-1.0 for N-Quads)
+nquads = "<http://example.com/#p> <http://example.com/#q> _:e0 .\n"
+canon.rdfc_canonicalize(nquads)                       # <http://example.com/#p> <http://example.com/#q> _:c14n0 .\n
+canon.rdfc_canonical_digest(nquads)                   # lowercase SHA-256 hex of the canonical N-Quads
+canon.rdfc_equivalent(nquads, nquads.replace("_:e0", "_:zz9"))  # True
+canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
+# {"equivalent": False, "differences": [{"graph": "", "kind": "missing_quad", "statement": ...}, ...]}
 ```
 
 ## Surface
@@ -227,15 +245,48 @@ result["conflicts"]                 # [] when clean; entries carry path/reason/b
   `theirs`; absent values are `None`. On a conflicted merge the
   best-effort `merged` document keeps `ours` at each conflict and applies
   every non-conflicting `theirs` change.
+- `cbor_canonical_form(input)` — RFC 8949 Section 4.2.1 deterministic
+  encoding of any well-formed CBOR document (definite or indefinite
+  length, preferred or non-preferred serialization): shortest-form
+  arguments, map keys sorted bytewise by their deterministic encodings,
+  floats in their shortest binary16/32/64 form (every NaN canonical
+  `f97e00`; `-0.0` distinct from `+0.0`), definite lengths only. Returns
+  `bytes`; `input` is `bytes` or `bytearray`.
+- `cbor_canonical_digest(input)` — lowercase SHA-256 hex of the
+  deterministic CBOR encoding.
+- `cbor_equivalent(first, second)` — True when two CBOR documents share
+  one canonical form (maps compare key-order-insensitively, all NaNs are
+  equal, integers and floats are different types).
+- `cbor_diff(first, second)` — structured data-model comparison: a dict
+  with `equivalent` and `differences`, each a dict with `path` (JSON
+  Pointer over arrays and text keys), `kind` (`"missing_node"`,
+  `"extra_node"`, `"type_mismatch"`, `"value_mismatch"`), `message`,
+  `value_a` and `value_b` (diagnostic notation; absent items are `None`).
+- `rdfc_canonicalize(input)` — W3C RDF Dataset Canonicalization 1.0
+  canonical N-Quads form: blank node relabeling `_:c14n0`, `_:c14n1`,
+  ..., canonical N-Quads escaping and statements sorted into code point
+  order, one per line ending ` .\n`. `input` is `str` or UTF-8 `bytes`.
+- `rdfc_canonical_digest(input)` — lowercase SHA-256 hex of the
+  canonical N-Quads form.
+- `rdfc_equivalent(first, second)` — True when two N-Quads documents
+  describe isomorphic RDF datasets.
+- `rdfc_diff(first, second)` — structured statement-level comparison
+  over the canonical forms: a dict with `equivalent` and `differences`,
+  each a dict with `graph` (`""` for the default graph, otherwise the
+  canonical graph term), `kind` (`"missing_quad"` or `"extra_quad"`),
+  `message` and `statement` (the canonical N-Quads statement without its
+  trailing newline).
 
 `content`, `first`, `second` and the patch/merge arguments accept `str`
-or UTF-8 `bytes`. Every canon-rs refusal (malformed input, unsupported
-format, unknown profile, a failed patch operation, an unrepresentable
-merge patch, a profile the format rejects, a reader returning text) is
-raised as `ValueError` (or `TypeError` for a wrong argument type / a
-text-mode reader). Streaming reader, writer and file-open failures
-surface the Python exception they raised (`OSError`, `FileNotFoundError`,
-...).
+or UTF-8 `bytes` (CBOR inputs accept `bytes` or `bytearray`; RDFC
+inputs accept `str` or UTF-8 `bytes`). Every canon-rs refusal (malformed
+input, unsupported format, unknown profile, a failed patch operation, an
+unrepresentable merge patch, a profile the format rejects, malformed
+CBOR or duplicate map keys, malformed N-Quads, an RDFC work-budget
+exhaustion, a size limit, a reader returning text) is raised as
+`ValueError` (or `TypeError` for a wrong argument type / a text-mode
+reader). Streaming reader, writer and file-open failures surface the
+Python exception they raised (`OSError`, `FileNotFoundError`, ...).
 
 The wheel ships `py.typed` and `_native.pyi` type stubs for the compiled
 module, so type checkers see the full API.
@@ -265,12 +316,22 @@ the digest stability and digest rows through the streaming lane);
 reads, chunk-size independence, file paths, writers, error paths);
 `tests/test_merge.py` ports the structural merge semantics and conflict
 shapes from canon-rs `tests/merge.rs` (canon-rs has no shared corpus
-section for the structural merge yet). The corpus is generated from the
-Ruby gem; the dataset under `tests/data/` is a snapshot of
-`moxml/canon-rs` `tests/fixtures/{conformance,html_conformance}.json`
-(synced with canon-rs 0.1.9), and the `corpus-drift` CI job compares the
-snapshot against canon-rs main so a canonical-form change on any side
-lands as a red run.
+section for the structural merge yet). `tests/test_cbor.py` drives every
+row of the corpus `cbor_canonical` section (canon-rs 0.1.11: 24 rows,
+hex-encoded CBOR inputs, canonical encodings and digests) and pins the
+RFC 8949 Appendix A vectors, Section 4.2.1 map-key ordering, float
+shortest forms, NaN equivalence, malformed/duplicate refusals, hazard
+limits and the structured diff shapes. `tests/test_rdfc.py` drives
+every row of the corpus `rdfc_canonical` section (canon-rs 0.1.11: 12
+canonical rows plus the `test074` poison-clique refusal) and pins the
+W3C RDFC-1.0 spec examples, canonical N-Quads escaping, blank node
+relabeling invariance, N-Quads parse refusals, diff shapes and the
+work-budget error. The corpus is generated from the Ruby gem; the
+dataset under `tests/data/` is a snapshot of `moxml/canon-rs`
+`tests/fixtures/{conformance,html_conformance}.json` (synced with
+canon-rs 0.1.11), and the `corpus-drift` CI job compares the snapshot
+against canon-rs main so a canonical-form change on any side lands as a
+red run.
 
 ## Development
 
@@ -288,10 +349,12 @@ requirement — no cmake, no system libraries, no library paths.
 ## Cross-runtime identity
 
 The shared canon-rs conformance corpus (`tests/data/`) carries the
-cross-runtime `digests`, `patch` and `streaming_digests` sections;
-`tests/test_identity.py` asserts all three through the bindings, and CI
-calls the reusable `moxml/canon-rs` identity workflow (Ruby gem, Rust
-crate and these Python bindings against the same corpus).
+cross-runtime `digests`, `patch`, `streaming_digests`, `cbor_canonical`
+and `rdfc_canonical` sections; `tests/test_identity.py` asserts the
+first three through the bindings, `tests/test_cbor.py` and
+`tests/test_rdfc.py` assert the CBOR and RDFC-1.0 sections, and CI calls
+the reusable `moxml/canon-rs` identity workflow (Ruby gem, Rust crate
+and these Python bindings against the same corpus).
 
 ## Release
 

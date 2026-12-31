@@ -6455,5 +6455,193 @@
         }
       ]
     }
+  },
+  "cbor_canonical": {
+    "uint-0": {
+      "input_hex": "00",
+      "canonical_hex": "00",
+      "digest": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    "uint-23": {
+      "input_hex": "17",
+      "canonical_hex": "17",
+      "digest": "8f11b05da785e43e713d03774c6bd3405d99cd3024af334ffd68db663aa37034"
+    },
+    "uint-24": {
+      "input_hex": "1818",
+      "canonical_hex": "1818",
+      "digest": "7c6348f7ea8a4e831aafe688a2557d7a3ab0be8549cdb190a029956ade971b15"
+    },
+    "uint-1000": {
+      "input_hex": "1903e8",
+      "canonical_hex": "1903e8",
+      "digest": "5e8f74961ede79063fa728a34d36f7baf4a563b225df62e4eb9349b94d612a3f"
+    },
+    "neg-1": {
+      "input_hex": "20",
+      "canonical_hex": "20",
+      "digest": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068"
+    },
+    "neg-1000": {
+      "input_hex": "3903e7",
+      "canonical_hex": "3903e7",
+      "digest": "e12267a8ecaa88c6f81071b963362422fff3245dee5510801dbf23768c9c4d4c"
+    },
+    "text-empty": {
+      "input_hex": "60",
+      "canonical_hex": "60",
+      "digest": "8d33f520a3c4cef80d2453aef81b612bfe1cb44c8b2025630ad38662763f13d3"
+    },
+    "text-a": {
+      "input_hex": "6161",
+      "canonical_hex": "6161",
+      "digest": "961b6dd3ede3cb8ecbaacbd68de040cd78eb2ed5889130cceb4c49268ea4d506"
+    },
+    "text-ietf": {
+      "input_hex": "6449455446",
+      "canonical_hex": "6449455446",
+      "digest": "b8c85d4ab7b2d652f7d4e43624401c3288cbde02a46b0240ae5f17ffa5bdc573"
+    },
+    "bytes-empty": {
+      "input_hex": "40",
+      "canonical_hex": "40",
+      "digest": "c3641f8544d7c02f3580b07c0f9887f0c6a27ff5ab1d4a3e29caf197cfc299ae"
+    },
+    "array-1-2-3": {
+      "input_hex": "83010203",
+      "canonical_hex": "83010203",
+      "digest": "4abc31137ce738d9aceb8a1d1d51f15cad42c2b08dcb7ed179f737a194b355e7"
+    },
+    "map-ab": {
+      "input_hex": "a26161016162820203",
+      "canonical_hex": "a26161016162820203",
+      "digest": "b44774f185e1268bc3bfc660f02b1153546030565dd1b71c517a7390dbb24e02"
+    },
+    "map-key-order": {
+      "input_hex": "a2616202616101",
+      "canonical_hex": "a2616101616202",
+      "digest": "a0d3af9e86e5517f729bad0657e2c6f3b7d03899894c8d6b33759074c893b5e3"
+    },
+    "map-ordering-rfc-4-2-1": {
+      "input_hex": "ab811864000a00f60063e29883002000186400f50062616100f400617a00812000",
+      "canonical_hex": "ab0a001864002000617a006261610063e298830081186400812000f400f500f600",
+      "digest": "0e767f9d459d11327babb4342c46e3772161b20500b56f95135f3dca8e05d9b5"
+    },
+    "float-0.0": {
+      "input_hex": "f90000",
+      "canonical_hex": "f90000",
+      "digest": "3c213998cb56b97b31168d9dce02d084fb5f5103caef41fb6dc375f593749a7d"
+    },
+    "float-neg-0.0": {
+      "input_hex": "f98000",
+      "canonical_hex": "f98000",
+      "digest": "e95873bb6549017f8cd72cc8af178667d65261077ca89caf09a330742965f851"
+    },
+    "float-1.0": {
+      "input_hex": "f93c00",
+      "canonical_hex": "f93c00",
+      "digest": "d823dcdc2d6aaab28aef32ce978988f5108ff31130f79d7f77117826d2cebc15"
+    },
+    "float-1.5": {
+      "input_hex": "f93e00",
+      "canonical_hex": "f93e00",
+      "digest": "b68bb45ecab0329ab815daf44f5a02d2a11a8ab87fbbdf4b08bcae00cada0324"
+    },
+    "float-1.1": {
+      "input_hex": "fb3ff199999999999a",
+      "canonical_hex": "fb3ff199999999999a",
+      "digest": "a4228d39c4305d53065498d47e30300bda9106f41e8fc1a7a131bf1261d7ae1a"
+    },
+    "float-nan": {
+      "input_hex": "fb7ff8000000000000",
+      "canonical_hex": "f97e00",
+      "digest": "510364a22f07e10b06ba37c25de66e4b549ed7a63394eb73388b36d8deed536a"
+    },
+    "float-inf": {
+      "input_hex": "f97c00",
+      "canonical_hex": "f97c00",
+      "digest": "33198540d806815f249ae78851dafcb865dbff2fdae12608808a95fdd68a9857"
+    },
+    "tag-epoch": {
+      "input_hex": "c11a514b67b0",
+      "canonical_hex": "c11a514b67b0",
+      "digest": "10debb238c3aed6abf287615af7277df1eb1e53cd960da656894912b396009da"
+    },
+    "indefinite-map": {
+      "input_hex": "bf61610161629f0203ffff",
+      "canonical_hex": "a26161016162820203",
+      "digest": "b44774f185e1268bc3bfc660f02b1153546030565dd1b71c517a7390dbb24e02"
+    },
+    "nonpreferred-uint-23": {
+      "input_hex": "1817",
+      "canonical_hex": "17",
+      "digest": "8f11b05da785e43e713d03774c6bd3405d99cd3024af334ffd68db663aa37034"
+    }
+  },
+  "rdfc_canonical": {
+    "test003": {
+      "input": "_:e0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/vocab#Foo> .\n",
+      "canonical": "_:c14n0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/vocab#Foo> .\n",
+      "digest": "30184874c972fe137cd54a93b2bfd5d44ce1d4f3cc3783213928ec68a3004bc3"
+    },
+    "test020": {
+      "input": "<http://example.org/vocab#test> <http://example.org/vocab#A> _:e0 .\n<http://example.org/vocab#test> <http://example.org/vocab#B> _:e1 .\n_:e0 <http://example.org/vocab#next> _:e2 .\n_:e1 <http://example.org/vocab#next> _:e2 .\n",
+      "canonical": "<http://example.org/vocab#test> <http://example.org/vocab#A> _:c14n2 .\n<http://example.org/vocab#test> <http://example.org/vocab#B> _:c14n0 .\n_:c14n0 <http://example.org/vocab#next> _:c14n1 .\n_:c14n2 <http://example.org/vocab#next> _:c14n1 .\n",
+      "digest": "c8136cd87e6ef2a278f2f3e017f5aabff154ab5d6a4793b4564bafb1728e71fb"
+    },
+    "test022": {
+      "input": "_:e0 <http://example.org/vocab#next> _:e1 .\n_:e0 <http://example.org/vocab#prev> _:e1 .\n_:e1 <http://example.org/vocab#next> _:e0 .\n_:e1 <http://example.org/vocab#prev> _:e0 .\n",
+      "canonical": "_:c14n0 <http://example.org/vocab#next> _:c14n1 .\n_:c14n0 <http://example.org/vocab#prev> _:c14n1 .\n_:c14n1 <http://example.org/vocab#next> _:c14n0 .\n_:c14n1 <http://example.org/vocab#prev> _:c14n0 .\n",
+      "digest": "63e7fb42c6e41ed4b4465cacefbdd27c618e6ec088fd331c92aea1bbadb9a2f1"
+    },
+    "test030": {
+      "input": "<http://example.org/vocab#test> <http://example.org/vocab#A> _:e0 .\n<http://example.org/vocab#test> <http://example.org/vocab#B> _:e1 .\n<http://example.org/vocab#test> <http://example.org/vocab#C> _:e2 .\n_:e0 <http://example.org/vocab#next> _:e1 .\n_:e1 <http://example.org/vocab#next> _:e2 .\n_:e2 <http://example.org/vocab#next> _:e0 .\n",
+      "canonical": "<http://example.org/vocab#test> <http://example.org/vocab#A> _:c14n0 .\n<http://example.org/vocab#test> <http://example.org/vocab#B> _:c14n1 .\n<http://example.org/vocab#test> <http://example.org/vocab#C> _:c14n2 .\n_:c14n0 <http://example.org/vocab#next> _:c14n1 .\n_:c14n1 <http://example.org/vocab#next> _:c14n2 .\n_:c14n2 <http://example.org/vocab#next> _:c14n0 .\n",
+      "digest": "03a776d56056fc5f6a4d2efe4cbc35c14033ee02133d2d1593b4d34acb52d4c4"
+    },
+    "test053": {
+      "input": "_:e1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"1\" .\n_:e1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:e2 .\n_:e2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"2\" .\n_:e2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:e3 .\n_:e3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"3\" .\n_:e3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .\n_:e0 <http://example.org/test#property1> _:e1 .\n_:e4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"4\" .\n_:e4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:e5 .\n_:e5 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"5\" .\n_:e5 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:e6 .\n_:e6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"6\" .\n_:e6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .\n_:e0 <http://example.org/test#property2> _:e4 .\n",
+      "canonical": "_:c14n0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"3\" .\n_:c14n0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .\n_:c14n1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"6\" .\n_:c14n1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .\n_:c14n2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"1\" .\n_:c14n2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:c14n5 .\n_:c14n3 <http://example.org/test#property1> _:c14n2 .\n_:c14n3 <http://example.org/test#property2> _:c14n6 .\n_:c14n4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"5\" .\n_:c14n4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:c14n1 .\n_:c14n5 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"2\" .\n_:c14n5 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:c14n0 .\n_:c14n6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"4\" .\n_:c14n6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:c14n4 .\n",
+      "digest": "5c4fe5f535d6121c9714c0c51741f815eb60aa16d119783428a2d636e09edf25"
+    },
+    "test057": {
+      "input": "_:b1 <http://xmlns.com/foaf/0.1/homepage> <http://manu.sporny.org/> _:g .\n_:b1 <http://xmlns.com/foaf/0.1/name> \"Manu Sporny\" _:g .\n",
+      "canonical": "_:c14n1 <http://xmlns.com/foaf/0.1/homepage> <http://manu.sporny.org/> _:c14n0 .\n_:c14n1 <http://xmlns.com/foaf/0.1/name> \"Manu Sporny\" _:c14n0 .\n",
+      "digest": "4cc80e65a8eaf59af000f6d40b00016a59d9327c49675217071b287f11746f72"
+    },
+    "test059": {
+      "input": "<urn:ex:s> <urn:ex:p> <urn:ex:o> <urn:ex:g> .\n_:s0 <urn:ex:p> _:o0 _:g0 .\n_:s1 <urn:ex:p> _:o1 _:g1 .\n_:s2 <urn:ex:p> _:o2 _:g2 .\n_:s3 <urn:ex:p> _:o3 _:g3 .\n_:s4 <urn:ex:p> _:o4 _:g4 .\n_:s5 <urn:ex:p> _:o5 _:g5 .\n_:s6 <urn:ex:p> <urn:ex:o> <urn:ex:g> .\n",
+      "canonical": "<urn:ex:s> <urn:ex:p> <urn:ex:o> <urn:ex:g> .\n_:c14n0 <urn:ex:p> <urn:ex:o> <urn:ex:g> .\n_:c14n1 <urn:ex:p> _:c14n3 _:c14n2 .\n_:c14n10 <urn:ex:p> _:c14n12 _:c14n11 .\n_:c14n13 <urn:ex:p> _:c14n15 _:c14n14 .\n_:c14n16 <urn:ex:p> _:c14n18 _:c14n17 .\n_:c14n4 <urn:ex:p> _:c14n6 _:c14n5 .\n_:c14n7 <urn:ex:p> _:c14n9 _:c14n8 .\n",
+      "digest": "922debb4918e580c62ff154dd604fc81f4112cc6369e38a2689108b923b9781e"
+    },
+    "test070": {
+      "input": "<http://example.org/test> <http://example.org/vocab#A> _:e0 .\n<http://example.org/test> <http://example.org/vocab#B> _:e0 .\n<http://example.org/test> <http://example.org/vocab#embed> _:e0 .\n<http://example.org/test> <http://example.org/vocab#A> _:e1 <http://example.org/g1> .\n<http://example.org/test> <http://example.org/vocab#B> _:e1 <http://example.org/g1> .\n<http://example.org/test> <http://example.org/vocab#embed> _:e1 <http://example.org/g1> .\n",
+      "canonical": "<http://example.org/test> <http://example.org/vocab#A> _:c14n0 .\n<http://example.org/test> <http://example.org/vocab#A> _:c14n1 <http://example.org/g1> .\n<http://example.org/test> <http://example.org/vocab#B> _:c14n0 .\n<http://example.org/test> <http://example.org/vocab#B> _:c14n1 <http://example.org/g1> .\n<http://example.org/test> <http://example.org/vocab#embed> _:c14n0 .\n<http://example.org/test> <http://example.org/vocab#embed> _:c14n1 <http://example.org/g1> .\n",
+      "digest": "e609f5e0aa3d447206ed9e5146ab65f59524e6ef57d49bff48ac22a58fbe683b"
+    },
+    "test076": {
+      "input": "<https://www.example.org/s> <https://www.example.org/p> <https://www.example.org/o> .\n<https://www.example.org/s> <https://www.example.org/p> <https://www.example.org/o> .\n",
+      "canonical": "<https://www.example.org/s> <https://www.example.org/p> <https://www.example.org/o> .\n",
+      "digest": "f028fc4a38aec866b7fadc8de3df1bb07f86816445d68eb94b805af6db3c0ab5"
+    },
+    "spec-example-unique-hashes": {
+      "input": "<http://example.com/#p> <http://example.com/#q> _:e0 .\n<http://example.com/#p> <http://example.com/#r> _:e1 .\n_:e0 <http://example.com/#s> <http://example.com/#u> .\n_:e1 <http://example.com/#t> <http://example.com/#u> .\n",
+      "canonical": "<http://example.com/#p> <http://example.com/#q> _:c14n0 .\n<http://example.com/#p> <http://example.com/#r> _:c14n1 .\n_:c14n0 <http://example.com/#s> <http://example.com/#u> .\n_:c14n1 <http://example.com/#t> <http://example.com/#u> .\n",
+      "digest": "197dce9a2a3f3c4bb4591910b3762146423c1a4f6901e3789490d1f28fd5e796"
+    },
+    "canonical-nquads-literal-escaping": {
+      "input": "<urn:s> <urn:p> \"plain\" .\n<urn:s> <urn:p> \"plain2\"^^<http://www.w3.org/2001/XMLSchema#string> .\n<urn:s> <urn:p> \"tagged\"@en .\n<urn:s> <urn:p> \"\\u0000\\u0007\\b\\t\\n\\u000B\\f\\r\\u000E\\u001F\\u007f\" .\n",
+      "canonical": "<urn:s> <urn:p> \"\\u0000\\u0007\\b\\t\\n\\u000B\\f\\r\\u000E\\u001F\\u007F\" .\n<urn:s> <urn:p> \"plain\" .\n<urn:s> <urn:p> \"plain2\" .\n<urn:s> <urn:p> \"tagged\"@en .\n",
+      "digest": "708dea88d6ff457b9158f6f4a5891deeaedf231ab08359bdcd4c8c5d618a8303"
+    },
+    "canonical-nquads-iri-escaping": {
+      "input": "<urn:ex:a\\u0020b> <urn:p> <urn:ex:\\u0065> .\n<urn:ex:\\u003c> <urn:p> <urn:ex:é> .\n",
+      "canonical": "<urn:ex:\\u003C> <urn:p> <urn:ex:é> .\n<urn:ex:a\\u0020b> <urn:p> <urn:ex:e> .\n",
+      "digest": "b9b0fc83c824e51cc0b9cd576f2d84388555d0ebc1c49f8a56347a5f46dc4ba7"
+    },
+    "test074-poison-clique": {
+      "input": "_:e0 <http:/example.com/p> _:e0 .\n_:e0 <http:/example.com/p> _:e1 .\n_:e0 <http:/example.com/p> _:e2 .\n_:e0 <http:/example.com/p> _:e3 .\n_:e0 <http:/example.com/p> _:e4 .\n_:e0 <http:/example.com/p> _:e5 .\n_:e0 <http:/example.com/p> _:e6 .\n_:e0 <http:/example.com/p> _:e7 .\n_:e0 <http:/example.com/p> _:e8 .\n_:e0 <http:/example.com/p> _:e9 .\n_:e1 <http:/example.com/p> _:e0 .\n_:e1 <http:/example.com/p> _:e1 .\n_:e1 <http:/example.com/p> _:e2 .\n_:e1 <http:/example.com/p> _:e3 .\n_:e1 <http:/example.com/p> _:e4 .\n_:e1 <http:/example.com/p> _:e5 .\n_:e1 <http:/example.com/p> _:e6 .\n_:e1 <http:/example.com/p> _:e7 .\n_:e1 <http:/example.com/p> _:e8 .\n_:e1 <http:/example.com/p> _:e9 .\n_:e2 <http:/example.com/p> _:e0 .\n_:e2 <http:/example.com/p> _:e1 .\n_:e2 <http:/example.com/p> _:e2 .\n_:e2 <http:/example.com/p> _:e3 .\n_:e2 <http:/example.com/p> _:e4 .\n_:e2 <http:/example.com/p> _:e5 .\n_:e2 <http:/example.com/p> _:e6 .\n_:e2 <http:/example.com/p> _:e7 .\n_:e2 <http:/example.com/p> _:e8 .\n_:e2 <http:/example.com/p> _:e9 .\n_:e3 <http:/example.com/p> _:e0 .\n_:e3 <http:/example.com/p> _:e1 .\n_:e3 <http:/example.com/p> _:e2 .\n_:e3 <http:/example.com/p> _:e3 .\n_:e3 <http:/example.com/p> _:e4 .\n_:e3 <http:/example.com/p> _:e5 .\n_:e3 <http:/example.com/p> _:e6 .\n_:e3 <http:/example.com/p> _:e7 .\n_:e3 <http:/example.com/p> _:e8 .\n_:e3 <http:/example.com/p> _:e9 .\n_:e4 <http:/example.com/p> _:e0 .\n_:e4 <http:/example.com/p> _:e1 .\n_:e4 <http:/example.com/p> _:e2 .\n_:e4 <http:/example.com/p> _:e3 .\n_:e4 <http:/example.com/p> _:e4 .\n_:e4 <http:/example.com/p> _:e5 .\n_:e4 <http:/example.com/p> _:e6 .\n_:e4 <http:/example.com/p> _:e7 .\n_:e4 <http:/example.com/p> _:e8 .\n_:e4 <http:/example.com/p> _:e9 .\n_:e5 <http:/example.com/p> _:e0 .\n_:e5 <http:/example.com/p> _:e1 .\n_:e5 <http:/example.com/p> _:e2 .\n_:e5 <http:/example.com/p> _:e3 .\n_:e5 <http:/example.com/p> _:e4 .\n_:e5 <http:/example.com/p> _:e5 .\n_:e5 <http:/example.com/p> _:e6 .\n_:e5 <http:/example.com/p> _:e7 .\n_:e5 <http:/example.com/p> _:e8 .\n_:e5 <http:/example.com/p> _:e9 .\n_:e6 <http:/example.com/p> _:e0 .\n_:e6 <http:/example.com/p> _:e1 .\n_:e6 <http:/example.com/p> _:e2 .\n_:e6 <http:/example.com/p> _:e3 .\n_:e6 <http:/example.com/p> _:e4 .\n_:e6 <http:/example.com/p> _:e5 .\n_:e6 <http:/example.com/p> _:e6 .\n_:e6 <http:/example.com/p> _:e7 .\n_:e6 <http:/example.com/p> _:e8 .\n_:e6 <http:/example.com/p> _:e9 .\n_:e7 <http:/example.com/p> _:e0 .\n_:e7 <http:/example.com/p> _:e1 .\n_:e7 <http:/example.com/p> _:e2 .\n_:e7 <http:/example.com/p> _:e3 .\n_:e7 <http:/example.com/p> _:e4 .\n_:e7 <http:/example.com/p> _:e5 .\n_:e7 <http:/example.com/p> _:e6 .\n_:e7 <http:/example.com/p> _:e7 .\n_:e7 <http:/example.com/p> _:e8 .\n_:e7 <http:/example.com/p> _:e9 .\n_:e8 <http:/example.com/p> _:e0 .\n_:e8 <http:/example.com/p> _:e1 .\n_:e8 <http:/example.com/p> _:e2 .\n_:e8 <http:/example.com/p> _:e3 .\n_:e8 <http:/example.com/p> _:e4 .\n_:e8 <http:/example.com/p> _:e5 .\n_:e8 <http:/example.com/p> _:e6 .\n_:e8 <http:/example.com/p> _:e7 .\n_:e8 <http:/example.com/p> _:e8 .\n_:e8 <http:/example.com/p> _:e9 .\n_:e9 <http:/example.com/p> _:e0 .\n_:e9 <http:/example.com/p> _:e1 .\n_:e9 <http:/example.com/p> _:e2 .\n_:e9 <http:/example.com/p> _:e3 .\n_:e9 <http:/example.com/p> _:e4 .\n_:e9 <http:/example.com/p> _:e5 .\n_:e9 <http:/example.com/p> _:e6 .\n_:e9 <http:/example.com/p> _:e7 .\n_:e9 <http:/example.com/p> _:e8 .\n_:e9 <http:/example.com/p> _:e9 .\n",
+      "error": true
+    }
   }
 }
