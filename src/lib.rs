@@ -3,12 +3,13 @@
 //! A thin PyO3 shell over the [`canon_rs`] crate (canon-rs, published on
 //! crates.io): the canonical forms (Inclusive C14N 1.1 for XML, RFC 8785
 //! JCS for JSON, Psych-byte YAML, the HTML canonical form), the canonical
-//! SHA-256 digests, the canonical-equivalence comparison with structured
-//! differences, the standard patch formats (RFC 6902 JSON Patch, RFC 7396
-//! JSON Merge Patch, RFC 5261 XML Patch) and the structural three-way
-//! merge live in Rust and are bound here, never re-ported. Every
-//! conversion is Python-object shaping; every failure is the contract's
-//! typed error raised as `ValueError`.
+//! SHA-256 digests, the streaming canonical digest and canonical writer,
+//! the canonical-equivalence comparison with structured differences, the
+//! standard patch formats (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch,
+//! RFC 5261 XML Patch) and the structural three-way merge live in Rust
+//! and are bound here, never re-ported. Every conversion is
+//! Python-object shaping; every canon-rs failure is the contract's typed
+//! error raised as `ValueError`.
 
 use canon_rs::merge::{merge as rs_merge, MergeResult as RsMergeResult};
 use canon_rs::patch::{self as rs_patch, PatchValue};
@@ -16,14 +17,18 @@ use canon_rs::{
     canonical_bytes as rs_canonical_bytes, canonical_digest as rs_canonical_digest,
     canonical_form_with as rs_canonical_form_with, diff_with_profile, equivalent_with_profile,
     jcs_canonicalize as rs_jcs_canonicalize, ruby_canonical_digest as rs_ruby_canonical_digest,
-    ruby_canonical_form as rs_ruby_canonical_form, CanonicalizeOptions,
-    ComparisonResult as RsComparisonResult, DiffValue, Difference as RsDifference, Error, Format,
-    Profile,
+    ruby_canonical_form as rs_ruby_canonical_form, CanonicalStream as RsCanonicalStream,
+    CanonicalizeOptions, ComparisonResult as RsComparisonResult, DiffValue,
+    Difference as RsDifference, DigestStream as RsDigestStream, Error, Format, Profile,
 };
 use pyo3::conversion::IntoPyObjectExt;
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyList, PyString};
+use pyo3::types::{PyByteArray, PyByteArrayMethods, PyBytes, PyDict, PyList, PyString};
+
+/// Chunk size of the streaming read loops: the Ruby
+/// `Canon::Digest::DEFAULT_CHUNK_SIZE` (64 KiB).
+const DEFAULT_CHUNK_SIZE: usize = 65_536;
 
 fn canon_err(error: Error) -> PyErr {
     PyValueError::new_err(error.to_string())
@@ -542,10 +547,266 @@ fn merge<'py>(
     merge_result(py, &result)
 }
 
+/// Validates the `chunk_size` argument (a positive integer).
+fn chunk_size_from(chunk_size: i64) -> PyResult<usize> {
+    if chunk_size < 1 {
+        return Err(PyValueError::new_err("chunk_size must be at least 1"));
+    }
+    Ok(chunk_size as usize)
+}
+
+/// Feeds the document from `source` to `on_chunk` in pieces of at most
+/// `chunk_size` bytes.
+///
+/// `source` is a binary file-like object (`read(chunk_size)` returning
+/// `bytes`), or the document content as `bytes`, `bytearray` or `str`
+/// (UTF-8). A reader returning `str` (a text-mode file) is refused with
+/// `TypeError`.
+fn read_chunks(
+    source: &Bound<'_, PyAny>,
+    chunk_size: usize,
+    name: &str,
+    mut on_chunk: impl FnMut(&[u8]) -> PyResult<()>,
+) -> PyResult<()> {
+    if let Ok(text) = source.cast::<PyString>() {
+        let text = text.to_str()?;
+        for piece in text.as_bytes().chunks(chunk_size) {
+            on_chunk(piece)?;
+        }
+        return Ok(());
+    }
+    if let Ok(bytes) = source.cast::<PyBytes>() {
+        for piece in bytes.as_bytes().chunks(chunk_size) {
+            on_chunk(piece)?;
+        }
+        return Ok(());
+    }
+    if let Ok(bytearray) = source.cast::<PyByteArray>() {
+        let data = bytearray.to_vec();
+        for piece in data.chunks(chunk_size) {
+            on_chunk(piece)?;
+        }
+        return Ok(());
+    }
+    if source.hasattr("read")? {
+        let read = source.getattr("read")?;
+        loop {
+            let chunk = read.call1((chunk_size,))?;
+            if !chunk.is_truthy()? {
+                break;
+            }
+            if let Ok(bytes) = chunk.cast::<PyBytes>() {
+                on_chunk(bytes.as_bytes())?;
+            } else if let Ok(bytearray) = chunk.cast::<PyByteArray>() {
+                let data = bytearray.to_vec();
+                on_chunk(&data)?;
+            } else if chunk.cast::<PyString>().is_ok() {
+                return Err(PyTypeError::new_err(format!(
+                    "{name}.read() returned str; open it in binary mode (read() must return bytes)"
+                )));
+            } else {
+                return Err(PyTypeError::new_err(format!(
+                    "{name}.read() must return bytes"
+                )));
+            }
+        }
+        return Ok(());
+    }
+    Err(PyTypeError::new_err(format!(
+        "{name} must be a binary file-like object (with read()), or bytes/str content"
+    )))
+}
+
+/// Writes `data` to `writer` (a binary file-like object or a
+/// `bytearray`), looping over partial `write()` results.
+fn write_all(py: Python<'_>, writer: &Bound<'_, PyAny>, data: &[u8]) -> PyResult<()> {
+    if data.is_empty() {
+        return Ok(());
+    }
+    if let Ok(bytearray) = writer.cast::<PyByteArray>() {
+        bytearray.call_method1("extend", (PyBytes::new(py, data),))?;
+        return Ok(());
+    }
+    let mut offset = 0;
+    while offset < data.len() {
+        let written = writer.call_method1("write", (PyBytes::new(py, &data[offset..]),))?;
+        if written.is_none() {
+            return Ok(());
+        }
+        let count: isize = written.extract().map_err(|_| {
+            PyTypeError::new_err("writer.write() must return the number of bytes written or None")
+        })?;
+        if count < 0 {
+            return Err(PyOSError::new_err(
+                "writer.write() returned a negative count",
+            ));
+        }
+        if count == 0 {
+            return Err(PyOSError::new_err("writer.write() wrote no bytes"));
+        }
+        offset += count as usize;
+    }
+    Ok(())
+}
+
+/// Validates the writer argument before any canonical bytes arrive.
+fn check_writer(writer: &Bound<'_, PyAny>) -> PyResult<()> {
+    if writer.cast::<PyByteArray>().is_ok() || writer.hasattr("write")? {
+        return Ok(());
+    }
+    Err(PyTypeError::new_err(
+        "writer must be a binary file-like object (with write()) or a bytearray",
+    ))
+}
+
+/// Runs `body` with `path` opened through Python's `open(path, mode)`,
+/// closing the file afterwards. `path` is validated with `os.fspath`
+/// (`str`, `bytes` or `os.PathLike`); open failures surface the Python
+/// exception `open` raised (e.g. `FileNotFoundError`).
+fn with_open_file<'py>(
+    py: Python<'py>,
+    path: &Bound<'py, PyAny>,
+    mode: &str,
+    body: impl FnOnce(&Bound<'py, PyAny>) -> PyResult<()>,
+) -> PyResult<()> {
+    let fspath = py.import("os")?.call_method1("fspath", (path,))?;
+    let builtins = py.import("builtins")?;
+    let file = builtins.call_method1("open", (fspath, mode))?;
+    let result = body(&file);
+    let closed = file.call_method0("close");
+    match (result, closed) {
+        (Err(error), _) => Err(error),
+        (Ok(()), Err(error)) => Err(error),
+        (Ok(()), Ok(_)) => Ok(()),
+    }
+}
+
+/// Streaming canonical digest: hash the canonical form in `format` while
+/// the document is read in chunks, never holding the whole document.
+///
+/// `file_like` is a binary file-like object whose `read(chunk_size)`
+/// returns `bytes`, or the document content as `bytes`, `bytearray` or
+/// `str` (UTF-8). Reads are `chunk_size` bytes at a time (default
+/// `DEFAULT_CHUNK_SIZE`, 64 KiB — the Ruby
+/// `Canon::Digest::DEFAULT_CHUNK_SIZE`).
+///
+/// The digest equals `canonical_digest(format, whole)` for XML, YAML and
+/// HTML; for JSON it is the JCS digest (the streaming JSON writer emits
+/// RFC 8785 JCS, as `canonical_form("json", ...)` does). Reader failures
+/// surface the exception `read()` raised; canon-rs refusals (malformed
+/// input, unsupported format, relative namespace URI, duplicate JSON key,
+/// ...) are `ValueError`.
+#[pyfunction]
+#[pyo3(signature = (file_like, format, *, chunk_size = 65_536))]
+fn digest_io(file_like: &Bound<'_, PyAny>, format: &str, chunk_size: i64) -> PyResult<String> {
+    let fmt = format_from(format)?;
+    let chunk_size = chunk_size_from(chunk_size)?;
+    let mut stream = RsDigestStream::new(fmt).map_err(canon_err)?;
+    read_chunks(file_like, chunk_size, "file_like", |chunk| {
+        stream.update(chunk).map_err(canon_err)
+    })?;
+    stream.finish().map_err(canon_err)
+}
+
+/// Streaming canonical digest of a file path: opens `path` in binary mode
+/// and returns the streaming digest of its content (see `digest_io` for
+/// the semantics and refusals). `path` is a `str`, `bytes` or
+/// `os.PathLike`.
+#[pyfunction]
+#[pyo3(signature = (path, format, *, chunk_size = 65_536))]
+fn digest_file<'py>(
+    py: Python<'py>,
+    path: &Bound<'py, PyAny>,
+    format: &str,
+    chunk_size: i64,
+) -> PyResult<String> {
+    let fmt = format_from(format)?;
+    let chunk_size = chunk_size_from(chunk_size)?;
+    let mut stream = RsDigestStream::new(fmt).map_err(canon_err)?;
+    with_open_file(py, path, "rb", |file| {
+        read_chunks(file, chunk_size, "file", |chunk| {
+            stream.update(chunk).map_err(canon_err)
+        })
+    })?;
+    stream.finish().map_err(canon_err)
+}
+
+/// Streaming canonical writer: canonicalize the document read from
+/// `reader` in `format` and write the canonical bytes to `writer`,
+/// never holding the whole document.
+///
+/// `reader` is a binary file-like object (`read(n)` returning `bytes`) or
+/// the document content as `bytes`, `bytearray` or `str` (UTF-8);
+/// `writer` is a binary file-like object (`write(bytes)`) or a
+/// `bytearray` to extend. Reads are `chunk_size` bytes at a time (default
+/// `DEFAULT_CHUNK_SIZE`, 64 KiB). The written bytes equal
+/// `canonical_form(format, whole)` (with `with_comments=True` retaining
+/// XML comments); a writer exposing `flush()` is flushed. Returns None.
+/// Reader/writer failures surface the exception `read`/`write` raised;
+/// canon-rs refusals are `ValueError`.
+#[pyfunction]
+#[pyo3(signature = (reader, writer, format, *, chunk_size = 65_536, with_comments = false))]
+fn canonicalize_io<'py>(
+    py: Python<'py>,
+    reader: &Bound<'py, PyAny>,
+    writer: &Bound<'py, PyAny>,
+    format: &str,
+    chunk_size: i64,
+    with_comments: bool,
+) -> PyResult<()> {
+    let fmt = format_from(format)?;
+    let chunk_size = chunk_size_from(chunk_size)?;
+    let options = CanonicalizeOptions { with_comments };
+    let mut stream = RsCanonicalStream::new_with(fmt, &options).map_err(canon_err)?;
+    check_writer(writer)?;
+    read_chunks(reader, chunk_size, "reader", |chunk| {
+        let out = stream.update(chunk).map_err(canon_err)?;
+        write_all(py, writer, &out)
+    })?;
+    let tail = stream.finish().map_err(canon_err)?;
+    write_all(py, writer, &tail)?;
+    if writer.hasattr("flush")? {
+        writer.call_method0("flush")?;
+    }
+    Ok(())
+}
+
+/// Streaming canonical writer to file paths: canonicalize the document
+/// read from `src_path` and write the canonical bytes to `dst_path`
+/// (created or truncated), never holding the whole document. Paths are
+/// `str`, `bytes` or `os.PathLike`. See `canonicalize_io` for the
+/// semantics and refusals.
+#[pyfunction]
+#[pyo3(signature = (src_path, dst_path, format, *, chunk_size = 65_536, with_comments = false))]
+fn canonicalize_file<'py>(
+    py: Python<'py>,
+    src_path: &Bound<'py, PyAny>,
+    dst_path: &Bound<'py, PyAny>,
+    format: &str,
+    chunk_size: i64,
+    with_comments: bool,
+) -> PyResult<()> {
+    let fmt = format_from(format)?;
+    let chunk_size = chunk_size_from(chunk_size)?;
+    let options = CanonicalizeOptions { with_comments };
+    let mut stream = RsCanonicalStream::new_with(fmt, &options).map_err(canon_err)?;
+    with_open_file(py, src_path, "rb", move |src| {
+        with_open_file(py, dst_path, "wb", move |dst| {
+            read_chunks(src, chunk_size, "src_path", |chunk| {
+                let out = stream.update(chunk).map_err(canon_err)?;
+                write_all(py, dst, &out)
+            })?;
+            let tail = stream.finish().map_err(canon_err)?;
+            write_all(py, dst, &tail)
+        })
+    })
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Difference>()?;
     m.add_class::<ComparisonResult>()?;
+    m.add("DEFAULT_CHUNK_SIZE", DEFAULT_CHUNK_SIZE)?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
     m.add_function(wrap_pyfunction!(canonical_form, m)?)?;
     m.add_function(wrap_pyfunction!(canonical_bytes, m)?)?;
@@ -560,5 +821,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(merge_patch, m)?)?;
     m.add_function(wrap_pyfunction!(merge_generate, m)?)?;
     m.add_function(wrap_pyfunction!(merge, m)?)?;
+    m.add_function(wrap_pyfunction!(digest_io, m)?)?;
+    m.add_function(wrap_pyfunction!(digest_file, m)?)?;
+    m.add_function(wrap_pyfunction!(canonicalize_io, m)?)?;
+    m.add_function(wrap_pyfunction!(canonicalize_file, m)?)?;
     Ok(())
 }

@@ -3036,5 +3036,331 @@
       "with_comments": false,
       "canonical": "<r> </r>"
     }
+  },
+  "streaming_digests": {
+    "xml-attribute-order": {
+      "format": "xml",
+      "input": "<r b=\"2\" a=\"1\"/>",
+      "digest": "c26e858d13007de4510422bd23a80bd7fd6bababd661a242586896ab2fae7023"
+    },
+    "xml-namespace-rewrite": {
+      "format": "xml",
+      "input": "<n:r xmlns:n=\"urn:n\" xmlns:m=\"urn:m\"><n:a m:k=\"v\"/></n:r>",
+      "digest": "202f8ba33d850a2ece9658fa8e1daee4f8fedb738222609533bb6cefc33a551b"
+    },
+    "xml-default-namespace-transition": {
+      "format": "xml",
+      "input": "<r xmlns=\"urn:x\"><a xmlns=\"urn:y\"/></r>",
+      "digest": "6e5734495fd6bd34a68210a8955fe82c775c9e2bdc22edf198c0461726bc5ecf"
+    },
+    "xml-text-escape": {
+      "format": "xml",
+      "input": "<r>1 &lt; 2 &amp; 3</r>",
+      "digest": "14e79f1009648d64c06a441223145764470f26df50ded4d6c6c29038c5e81b75"
+    },
+    "xml-cdata-to-text": {
+      "format": "xml",
+      "input": "<r><![CDATA[raw data]]><b/></r>",
+      "digest": "75f4d7e746b73f8fcd750511b227ecc90d64a2061adc5565b80b4c31982d7a77"
+    },
+    "xml-entity-expanded": {
+      "format": "xml",
+      "input": "<r>a&lt;b&amp;c</r>",
+      "digest": "f5839c47ab7efd7caaaa2a617480875cdc6a49864194e50dc621f1c57c9b7583"
+    },
+    "xml-empty-elements": {
+      "format": "xml",
+      "input": "<r><a/><b></b></r>",
+      "digest": "eacfbc7b1629d31d5d115eb7e1a0c9a50d8a6abd02d74ada81331477ff7485cd"
+    },
+    "xml-whitespace-preserved": {
+      "format": "xml",
+      "input": "<r>  x  <a/>  y  </r>",
+      "digest": "4a20c9a1ce329fe453b095685ef1731c00f531f81d67fde0974eed2ae794e80e"
+    },
+    "xml-attribute-quote": {
+      "format": "xml",
+      "input": "<r a='single \"double\"'/>",
+      "digest": "27611bb337b68ecc404d62e4727850b9daf85300700a037dda251524a41f7af1"
+    },
+    "xml-utf8-high": {
+      "format": "xml",
+      "input": "<r>café — naïve</r>",
+      "digest": "6f84a79d24a27ea5e1b5adf91d47e35708cb2dd3c50e0fc0a06b531544c831c7"
+    },
+    "xml-nested-default-namespaces": {
+      "format": "xml",
+      "input": "<r xmlns=\"urn:a\"><c:b xmlns:c=\"urn:c\"><d xmlns=\"urn:d\"/></c:b></r>",
+      "digest": "7d049de9d95bca62ad2cc0b64d7154f6360c17907b6426a15db5dec0bf2bd5b1"
+    },
+    "xml-mixed-attrs-and-namespaces": {
+      "format": "xml",
+      "input": "<r xmlns:p=\"urn:p\" p:a=\"1\" b=\"2\" xmlns:q=\"urn:q\" q:c=\"3\"/>",
+      "digest": "4769aeef32c49138b6d3a92972d1006c8803ee59d398623ada32c624b4188721"
+    },
+    "xml-default-namespace-undeclared": {
+      "format": "xml",
+      "input": "<root xmlns=\"http://example.com\"><child xmlns=\"\"/></root>",
+      "digest": "074ab76b5f4fa3d6dfff2a46b6439179b8fbf22ccd01e1c8efbfc182badff63c"
+    },
+    "xml-redundant-namespace-redeclaration": {
+      "format": "xml",
+      "input": "<root xmlns:a=\"http://a.com\"><child xmlns:a=\"http://a.com\"/></root>",
+      "digest": "1b76105cf8910296b7ab34498e560ed9b915c661b6901cef17c044b09a2680de"
+    },
+    "xml-xml-namespace-omitted": {
+      "format": "xml",
+      "input": "<root xmlns:xml=\"http://www.w3.org/XML/1998/namespace\"/>",
+      "digest": "b71e4d17274636b97179ba2d97c742735b6510eb54f22893d3a2daff2ceb28db"
+    },
+    "xml-empty-default-undeclaration-chain": {
+      "format": "xml",
+      "input": "<a xmlns=\"urn:foo\"><b xmlns=\"\"><c/></b></a>",
+      "digest": "64571f5a98956b5144880fb4327920503226d46179e2323f21f14dd7529a0594"
+    },
+    "xml-default-namespace-sorts-first": {
+      "format": "xml",
+      "input": "<root xmlns:z=\"urn:z\" xmlns=\"urn:def\" xmlns:a=\"urn:a\"/>",
+      "digest": "45be9f550e37696ce7074479d53ca2153a5b10248a6e6e76dc780b70a02761fd"
+    },
+    "xml-attribute-space-sorting": {
+      "format": "xml",
+      "input": "<e z=\"1\" a=\"2\" m=\"3\" x:n=\"4\" xmlns:x=\"urn:x\"/>",
+      "digest": "c7db9d88bf1223cc2fec77e645c1f1d9c91e218caa19a2d97e3fd5a6fa2bd4f1"
+    },
+    "xml-prefix-rebinding": {
+      "format": "xml",
+      "input": "<r xmlns:p=\"urn:1\"><p:a><b xmlns:p=\"urn:2\"><p:c/></b></p:a></r>",
+      "digest": "fbf096de2422b163d192c7fd84a5406a6f14d00efd1c98ac2f172b465c6e99bc"
+    },
+    "xml-character-reference-cr-kept": {
+      "format": "xml",
+      "input": "<r>a&#xD;b&#xA;c</r>",
+      "digest": "08417219a2f87080146ab5f6b90118a5fde78d42d89a4d1734da1f53858100b7"
+    },
+    "xml-xml-attributes": {
+      "format": "xml",
+      "input": "<r xml:lang=\"en\" xml:space=\"default\"><a xml:id=\"x1\"/></r>",
+      "digest": "331a502caea7fde4a84a9a64189316e9b91c4d16fba59dd2b0b686113fe4eccd"
+    },
+    "xml-cdata-escaped-as-text": {
+      "format": "xml",
+      "input": "<doc><![CDATA[a < b]]>tail</doc>",
+      "digest": "bde50215ec04d0b8a7e3ebc4fdfd60c2871832cddb3dc977f6662436405c5bb7"
+    },
+    "xml-attribute-escaping": {
+      "format": "xml",
+      "input": "<doc a=\"&lt;&amp;&quot;\">t &amp; u</doc>",
+      "digest": "0791f4acdb2e3bdfe3dd6d6f9b14050d514c11d70d8dcfb6570c14200ea0d1f4"
+    },
+    "xml-xml-space-preserve-blank": {
+      "format": "xml",
+      "input": "<r xml:space=\"preserve\">\n  <a/>\n</r>",
+      "digest": "47c4c7e7c8da50b2879ef260a8197d16b777864b3e1b131321570452698b978d"
+    },
+    "xml-blank-run-indentation": {
+      "format": "xml",
+      "input": "<r>  <x> </x>  </r>",
+      "digest": "bc856333e9409b5a2ce9247f953adbcfa860822dd8efb4b338f53139de43d773"
+    },
+    "xml-blank-run-mixed-content": {
+      "format": "xml",
+      "input": "<r>a <b>x</b> </r>",
+      "digest": "0beacf376d62ebaf53bbde17f23950e1fe22ef9329c7f2868a80ed6f67fbd62a"
+    },
+    "xml-blank-run-whitespace-leaf": {
+      "format": "xml",
+      "input": "<spec>\n</spec>",
+      "digest": "e906440ffd119c8c1843d0e2fa7b217cca9c6cbee943deeca58dfd06879e530f"
+    },
+    "xml-blank-run-nested-leaf": {
+      "format": "xml",
+      "input": "<a>\n<b>\n</b>\n</a>",
+      "digest": "65ca1b22a23552b939651d1d224bf51383fbf7c6b7a466e57e7a0b1914d4e9dd"
+    },
+    "xml-blank-run-cdata-surround": {
+      "format": "xml",
+      "input": "<r> <![CDATA[ ]]> </r>",
+      "digest": "69d6685c3b0b3ebf7e3067f1781f66de65c783d687c13d86847b6a0758f100bd"
+    },
+    "xml-blank-run-nested-indentation": {
+      "format": "xml",
+      "input": "<r>\n  <a>\n    <b/>\n  </a>\n</r>",
+      "digest": "1bdeedc389739fc94bf2a35c4bc8f09bffda82e33a8c52552100ff011a610cfb"
+    },
+    "xml-blank-run-text-boundaries": {
+      "format": "xml",
+      "input": "<r>  x  </r>",
+      "digest": "933cb82fc056d420182e7e91bfe18d622f10a2f54fabc0fcecb103e891cbcf5e"
+    },
+    "xml-document-level-pis-in-order": {
+      "format": "xml",
+      "input": "<?pi before?><root><?pi inner?></root><?pi after?>",
+      "digest": "8bd29efae911bf05328a01bb16494feaaffa6aeb2c99d2c5950e1abe5e92eaaa"
+    },
+    "xml-pi-with-data": {
+      "format": "xml",
+      "input": "<root><?xml-stylesheet href=\"a.css\" type=\"text/css\"?>x</root>",
+      "digest": "389cb3760c8544d23155a8ae80770f27591b2aed0e3b69ae3f17572cfbbbbbc2"
+    },
+    "xml-pi-without-data": {
+      "format": "xml",
+      "input": "<root><?pi?>x</root>",
+      "digest": "6217d9e63ffeced1d1ff85fa56fb89633805b4fcf5bb13f7cb34fe9a86f7ccaa"
+    },
+    "xml-comment-in-element-dropped": {
+      "format": "xml",
+      "input": "<root><!-- comment --><a>1</a></root>",
+      "digest": "95b6b6677f2e62b38050556fad99aa5a0568ea10104205cc8cc276f4dd93549e"
+    },
+    "xml-xml-declaration-omitted": {
+      "format": "xml",
+      "input": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><root/>",
+      "digest": "b71e4d17274636b97179ba2d97c742735b6510eb54f22893d3a2daff2ceb28db"
+    },
+    "json-rfc8785-example": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "{\n  \"numbers\": [333333333.33333329, 1E30, 4.50, 2e-3, 0.000000000000000000000000001],\n  \"string\": \"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"/\",\n  \"literals\": [null, true, false]\n}\n",
+      "digest": "2d5e01a318d0f0879ab568c4be289c8b1f64ef8921a53c6277d5e069978baacb"
+    },
+    "json-numbers": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "[0, -0.0, 0.1, -0.1, 1.0, -1.0, 123.456, 0.000001, 1e-7, 1e20, 1e21, 1e-27, 333333333.33333329, 2e-3, 4.50, 1.2345678901234568e21]",
+      "digest": "fec98fda381d037fb1979467217f89397d63eec155c9fcb57a762ac3b90fdcf3"
+    },
+    "json-pi-key": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "{\"π\":1,\"e\":2}",
+      "digest": "e40c3d724355675ffb85880cf221bf726369a7d6a08dabfedc72173259b24888"
+    },
+    "json-escapes": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "{\"quote\":\"\\\"\",\"backslash\":\"\\\\\",\"backspace\":\"\\b\",\"tab\":\"\\t\",\"newline\":\"\\n\",\"formfeed\":\"\\f\",\"cr\":\"\\r\",\"us\":\"\\u001F\",\"del\":\"\\u007F\"}",
+      "digest": "ef30e9cf5f2974ce94e74874ee3488fe3c76c980b9af1afe7a9e7cb0e8129698"
+    },
+    "json-idempotent-1": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "{\"a\":1,\"b\":[true,null],\"c\":{\"d\":\"e\"}}",
+      "digest": "c7f5ca67a0fda11469ad7f504d5cbbff48fbb88fa6e8fd2dd34b585933e6f170"
+    },
+    "json-idempotent-2": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "[1,2,3]",
+      "digest": "a615eeaee21de5179de080de8c3052c8da901138406ba71c38c032845f7d54f4"
+    },
+    "json-idempotent-3": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "{\"unicode\":\"héllo 日本語 ✓\",\"astral\":\"😀\"}",
+      "digest": "aec7ba3d270a92006f2077bb65a20445a20493386cfb7e3bca5f416c5d2b5d6c"
+    },
+    "json-empty-object": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "{}",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "json-empty-array": {
+      "format": "json",
+      "lane": "jcs",
+      "input": "[]",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "yaml-sample-raw": {
+      "format": "yaml",
+      "input": "---\nz_key: value3\na_key: value1\nnested:\n  z_nested_key: nested_value3\n  a_nested_key: nested_value1\narray:\n  - z_item: z_value\n    a_item: a_value\n  - second_item: value\nb_key: value2\n",
+      "digest": "6a7e2c4dda8654e0205e2898951c9e213455420fcc4bf4b84acf6fb81a4c81fd"
+    },
+    "yaml-sorted-simple": {
+      "format": "yaml",
+      "input": "z: 3\na: 1\nnested:\n  z: 3\n  a: 1\nb: 2\n",
+      "digest": "2f4779203c17d50627a23012a66d7657b16ac72b8ba4f64f39fb56ae5d81126c"
+    },
+    "yaml-scalars-raw": {
+      "format": "yaml",
+      "input": "k_y: \"y\"\nk_yes: yes\nk_true: true\nk_null: null\nk_num: 1\nk_float: 1.0\nk_exp: 1e3\nk_colon: \"a: b\"\nk_hash: a#b\nk_lead_hash: \"#a\"\nk_dash: \"- a\"\nk_hello: hello world\nk_multi: |\n  hello\n  world\nk_multi_strip: |-\n  hello\n  world\nk_lead: \" lead\"\nk_trail: \"trail \"\nk_quote: 'a\"b'\nk_apos: \"a'b\"\nk_empty: \"\"\nk_unicode: \"é\"\nk_dashes: \"---\"\nk_dots: \"...\"\nk_comma: \", \"\nk_bracket: \"[x]\"\nk_brace: \"{x}\"\nk_at: \"@x\"\nk_percent: \"%x\"\nk_bang: \"!x\"\nk_amp: \"&x\"\nk_star: \"*x\"\nk_pipe: \"|x\"\nk_gt: \">x\"\nk_colon_end: \"x:\"\nk_space_hash: \"x #y\"\nk_hash_mid: foo#bar\nk_Null: \"Null\"\nk_Yes: \"Yes\"\nk_NO: \"NO\"\nk_Off: \"Off\"\nk_symbol: :foo\n",
+      "digest": "a151482120d226f5aa2b208443a5018a1c1c456993b74e9d1d107744bbedd149"
+    },
+    "yaml-nums": {
+      "format": "yaml",
+      "input": "a: [1, -0.0, 1.0, 1e3, 1e20, 1e-7, 0.001, 1.2345e-05, 123456789012345.0, 1e15, 1e-5]\n",
+      "digest": "33738c25aae005fd0b7c127253a6763fe540b0b9ea2b9419dde48893d4a36e20"
+    },
+    "yaml-nested": {
+      "format": "yaml",
+      "input": "a:\n  b:\n    - 1\n    - c: 2\nx: [[1, 2], [3]]\nb:\n  c:\n    - d: 1\n",
+      "digest": "8e4e472824abc0a81876d92ee109545c30e4ad6cf85dd8d98e94e84e9e0452fe"
+    },
+    "yaml-hetero-keys": {
+      "format": "yaml",
+      "input": "1: one\ntrue: yes\n\"1\": str\nnull: nilv\n2.5: float\n:foo: sym\n",
+      "digest": "6e693c4e7d4dab76f5d5c8bc6f5c56b3c9d23c530e8223b3121d24426aa7b546"
+    },
+    "yaml-empty-collections": {
+      "format": "yaml",
+      "input": "a: {}\nb: []\nc:\n",
+      "digest": "0f6b315d9efbe994b62d8967465f65364d1888d835c71b7e5308e9a2d3e8b08d"
+    },
+    "yaml-merge": {
+      "format": "yaml",
+      "input": "base: &base\n  a: 1\n  b: 2\nderived:\n  <<: *base\n  b: 3\n",
+      "digest": "9ef98648664b904a230926edf6c8f0c1d21dd3f605a8c40546c820730ba7a75a"
+    },
+    "yaml-aliases": {
+      "format": "yaml",
+      "input": "base: &base\n  a: 1\nderived: *base\n",
+      "digest": "fa2196ce5de8a710dc1ec35749f15e0594a3676dcb8c0cc3eea65da419a24538"
+    },
+    "yaml-bools": {
+      "format": "yaml",
+      "input": "a: yes\nb: no\nc: on\nd: off\ne: TRUE\nf: False\n",
+      "digest": "7848c0a3b9298d339dba61a73d54d49ad725b7e0093d59caa79ad7809cdcd1ae"
+    },
+    "yaml-ints": {
+      "format": "yaml",
+      "input": "a: 0x10\nb: 010\nc: 1_000\nd: 1:20\ne: 1:20:30\nf: 08\n",
+      "digest": "1ef4033447ee5abe39c8237496c232c037ca934080d0d63dd8cf67cfbf913144"
+    },
+    "yaml-floats": {
+      "format": "yaml",
+      "input": "a: 1.5\nb: .5\nc: 5.\nd: .inf\ne: -.inf\nf: 1.0e+3\ng: 1.0e3\n",
+      "digest": "7f8d02ca63a14d22e8fe547b0544fd06e4a6311e0220013b47bf3d8351968c58"
+    },
+    "yaml-date-symbol": {
+      "format": "yaml",
+      "input": "d: 2020-01-02\ns: :foo\n",
+      "digest": "5c19ac34de21ef1cf5c4ef0e6dcdad6634a3c1f5caf2e60b8d3ac4a8f96f99a7"
+    },
+    "yaml-empty-doc": {
+      "format": "yaml",
+      "input": "",
+      "digest": "d85115d3323b09b9ca03f3fdaa70b5e9335ddb003427cdbe54c7aab625fca5e3"
+    },
+    "yaml-root-seq": {
+      "format": "yaml",
+      "input": "- 3\n- 1\n- 2\n",
+      "digest": "50a752b4181e5e51e8a66f722022850f8410a3664cabdd6e25d962566ab22882"
+    },
+    "yaml-root-scalar": {
+      "format": "yaml",
+      "input": "hello\n",
+      "digest": "3adf69068cf4cd111f913d63cbabb52b0ab6ca65781ba9033e5b0f82089ea74b"
+    },
+    "yaml-duplicate-keys": {
+      "format": "yaml",
+      "input": "a: 1\na: 2\n",
+      "digest": "727b0924b3805f0fc964905608248d97bbe1eae7a44aa12042f6bb1a9d1539b5"
+    },
+    "html-simple": {
+      "format": "html",
+      "input": "<p>hi</p>",
+      "digest": "4e6536be746d833c4309428adae5fd624126ffd370b0fc3fff5d89dde87188cb"
+    }
   }
 }

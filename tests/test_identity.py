@@ -10,9 +10,15 @@ The ``patch`` section (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch,
 RFC 5261 XML Patch) is driven the same way: every runtime generates and
 applies the same patches from the shared corpus (canon-rs 0.1.5 added
 the section; this suite covers it from canon-rs 0.1.6).
+
+The ``streaming_digests`` section pins the streaming canonical digest
+(canon-rs 0.1.8): the Ruby identity script re-derives it with
+``Canon::Digest.digest_io`` and these bindings assert the same digests
+through ``canon.digest_io`` (JSON rows in the JCS lane).
 """
 
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -116,3 +122,50 @@ def test_merge_generate_identity(name):
         return
     actual = canon.merge_generate(case["from"], case["to"], format=case["format"])
     assert json.loads(actual) == case["patch"], name
+
+
+# -- streaming digest identity -------------------------------------------
+
+
+def test_corpus_carries_the_streaming_digests_section():
+    assert len(CORPUS.get("streaming_digests", {})) >= 50
+
+
+@pytest.mark.parametrize("name", sorted(CORPUS.get("streaming_digests", {})))
+def test_streaming_digest_identity(name):
+    case = CORPUS["streaming_digests"][name]
+    format_name = case["format"]
+    input_text = case["input"]
+    assert canon.digest_io(input_text, format_name) == case["digest"], name
+    assert (
+        canon.digest_io(io.BytesIO(input_text.encode("utf-8")), format_name)
+        == case["digest"]
+    ), name
+    assert canon.canonical_digest(format_name, input_text) == case["digest"], name
+    out = bytearray()
+    canon.canonicalize_io(io.BytesIO(input_text.encode("utf-8")), out, format_name)
+    assert out.decode("utf-8") == canon.canonical_form(format_name, input_text), name
+
+
+@pytest.mark.parametrize("format_name", sorted(CORPUS.get("digest_stability", {})))
+def test_digest_stability_rows_stream(format_name):
+    case = CORPUS["digest_stability"][format_name]
+    streamed = canon.digest_io(case["doc"], format_name)
+    if format_name == "json":
+        # Streaming JSON emits RFC 8785 JCS; the stability pin rides
+        # Ruby's pretty formatter digest.
+        assert streamed == canon.canonical_digest("json", case["doc"])
+        assert streamed != case["digest"]
+    else:
+        assert streamed == case["digest"]
+
+
+@pytest.mark.parametrize("name", sorted(CORPUS.get("digests", {})))
+def test_digests_rows_stream(name):
+    case = CORPUS["digests"][name]
+    format_name = case["format"]
+    streamed = canon.digest_io(case["input"], format_name)
+    if case.get("lane") == "jcs" or format_name != "json":
+        assert streamed == case["digest"], name
+    else:
+        assert streamed == canon.canonical_digest("json", case["input"]), name
