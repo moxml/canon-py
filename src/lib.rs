@@ -21,25 +21,27 @@ use canon_rs::{
     canonical_form_with as rs_canonical_form_with,
     cbor_canonical_digest as rs_cbor_canonical_digest,
     cbor_canonical_form as rs_cbor_canonical_form, cbor_diff as rs_cbor_diff,
-    cbor_equivalent as rs_cbor_equivalent, diff_with_profile, equivalent_with_profile,
-    jcs_canonicalize as rs_jcs_canonicalize, rdfc_canonical_digest as rs_rdfc_canonical_digest,
-    rdfc_canonicalize as rs_rdfc_canonicalize, rdfc_diff as rs_rdfc_diff,
-    rdfc_equivalent as rs_rdfc_equivalent, ruby_canonical_digest as rs_ruby_canonical_digest,
+    cbor_equivalent as rs_cbor_equivalent, diff_with_options, diff_with_profile,
+    equivalent_with_options, equivalent_with_profile, jcs_canonicalize as rs_jcs_canonicalize,
+    rdfc_canonical_digest as rs_rdfc_canonical_digest, rdfc_canonicalize as rs_rdfc_canonicalize,
+    rdfc_diff as rs_rdfc_diff, rdfc_equivalent as rs_rdfc_equivalent,
+    ruby_canonical_digest as rs_ruby_canonical_digest,
     ruby_canonical_form as rs_ruby_canonical_form,
     semantic_diff_json_with_options as rs_semantic_diff_json_with_options,
     semantic_diff_with_options as rs_semantic_diff_with_options,
     semantic_equivalent_with_options as rs_semantic_equivalent_with_options, AttributeOrder,
     AttributeValues, CanonicalStream as RsCanonicalStream, CanonicalizeOptions, CommentsBehavior,
-    ComparisonResult as RsComparisonResult, CustomMatchOptions, DiffValue,
+    CompareOptions, ComparisonResult as RsComparisonResult, CustomMatchOptions, DiffValue,
     Difference as RsDifference, DigestStream as RsDigestStream, ElementPosition, Error, Format,
-    JsonNumber, JsonValue, MatchBy, Profile, SemanticDiffOptions,
+    JsonMatchOptions, JsonNumber, JsonValue, KeyOrderBehavior, MatchBy, NamespacePrefix, Profile,
+    ProfileDefinition as RsProfileDefinition, SemanticDiffOptions,
     SemanticDiffResult as RsSemanticDiffResult, SemanticDifference as RsSemanticDifference,
-    TextBehavior, XmlMatchOptions,
+    TextBehavior, XmlMatchOptions, YamlMatchOptions,
 };
 use pyo3::conversion::IntoPyObjectExt;
 use pyo3::exceptions::{PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyByteArray, PyByteArrayMethods, PyBytes, PyDict, PyList, PyString};
+use pyo3::types::{PyBool, PyByteArray, PyByteArrayMethods, PyBytes, PyDict, PyList, PyString};
 
 /// Chunk size of the streaming read loops: the Ruby
 /// `Canon::Digest::DEFAULT_CHUNK_SIZE` (64 KiB).
@@ -729,115 +731,485 @@ fn jcs_canonicalize(content: &Bound<'_, PyAny>) -> PyResult<String> {
     rs_jcs_canonicalize(&text).map_err(canon_err)
 }
 
-/// True when `first` and `second` are canonically equivalent under the
-/// `profile` (the format's default when omitted).
-#[pyfunction]
-#[pyo3(signature = (format, first, second, *, profile = "default"))]
-fn equivalent(
-    format: &str,
-    first: &Bound<'_, PyAny>,
-    second: &Bound<'_, PyAny>,
-    profile: &str,
-) -> PyResult<bool> {
-    let first = content_text(first, "first")?;
-    let second = content_text(second, "second")?;
-    equivalent_with_profile(
-        format_from(format)?,
-        &first,
-        &second,
-        profile_from(profile)?,
-    )
-    .map_err(canon_err)
-}
+/// XML/HTML per-dimension match option names (the `match` dict keys):
+/// the fields of canon-rs `XmlMatchOptions`.
+const XML_MATCH_OPTIONS: [&str; 7] = [
+    "attribute_order",
+    "attribute_values",
+    "canonicalize_first",
+    "comments",
+    "element_position",
+    "namespace_prefix",
+    "text_content",
+];
 
-/// The structured comparison of `first` and `second` under `profile`.
-#[pyfunction]
-#[pyo3(signature = (format, first, second, *, profile = "default"))]
-fn diff(
-    py: Python<'_>,
-    format: &str,
-    first: &Bound<'_, PyAny>,
-    second: &Bound<'_, PyAny>,
-    profile: &str,
-) -> PyResult<ComparisonResult> {
-    let first = content_text(first, "first")?;
-    let second = content_text(second, "second")?;
-    let result = diff_with_profile(
-        format_from(format)?,
-        &first,
-        &second,
-        profile_from(profile)?,
-    )
-    .map_err(canon_err)?;
-    comparison_result(py, result)
-}
-
-/// XML/HTML per-dimension match options (`match` dict values) applied
-/// over the preset `profile`.
-fn custom_match_options(
-    format: Format,
-    profile: Profile,
-    match_options: &Bound<'_, PyDict>,
-) -> PyResult<CustomMatchOptions> {
-    if matches!(format, Format::Json | Format::Yaml | Format::String) {
-        return Err(PyValueError::new_err(
-            "match options are only supported for XML and HTML semantic diffs",
-        ));
-    }
-    let mut xml = XmlMatchOptions::from_profile(profile);
-    for (key, value) in match_options.iter() {
-        let key: String = key.extract()?;
-        let value: String = value.extract()?;
-        match key.as_str() {
-            "comments" => {
-                xml.comments = match value.as_str() {
-                    "strict" => CommentsBehavior::Strict,
-                    "ignore" => CommentsBehavior::Ignore,
-                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
-                };
-            }
-            "attribute_order" => {
-                xml.attribute_order = match value.as_str() {
-                    "strict" => AttributeOrder::Strict,
-                    "ignore" => AttributeOrder::Ignore,
-                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
-                };
-            }
-            "attribute_values" => {
-                xml.attribute_values = match value.as_str() {
-                    "strict" => AttributeValues::Strict,
-                    "normalize" => AttributeValues::Normalize,
-                    other => return Err(invalid_match_value(&key, other, "strict or normalize")),
-                };
-            }
-            "text_content" => {
-                xml.text_content = match value.as_str() {
-                    "strict" => TextBehavior::Strict,
-                    "normalize" => TextBehavior::Normalize,
-                    other => return Err(invalid_match_value(&key, other, "strict or normalize")),
-                };
-            }
-            "element_position" => {
-                xml.element_position = match value.as_str() {
-                    "strict" => ElementPosition::Strict,
-                    "ignore" => ElementPosition::Ignore,
-                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
-                };
-            }
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "unknown match option '{other}' (expected comments, attribute_order, attribute_values, text_content or element_position)"
-                )));
-            }
-        }
-    }
-    Ok(CustomMatchOptions::Xml(xml))
+fn unknown_match_option(option: &str, expected: &[&str]) -> PyErr {
+    PyValueError::new_err(format!(
+        "unknown match option '{option}' (expected {})",
+        expected.join(", ")
+    ))
 }
 
 fn invalid_match_value(key: &str, value: &str, expected: &str) -> PyErr {
     PyValueError::new_err(format!(
         "invalid value '{value}' for match option '{key}' (expected {expected})"
     ))
+}
+
+/// The preset XML/HTML match options for `profile`. The HTML formats'
+/// default profile differs from XML's (canon-rs `html::match_options`):
+/// text is normalized and element position and comments are ignored.
+fn xml_profile_match_options(format: Format, profile: Profile) -> XmlMatchOptions {
+    let mut options = XmlMatchOptions::from_profile(profile);
+    if matches!(format, Format::Html | Format::Html4 | Format::Html5) && profile == Profile::Default
+    {
+        options.text_content = TextBehavior::Normalize;
+        options.element_position = ElementPosition::Ignore;
+        options.comments = CommentsBehavior::Ignore;
+    }
+    options
+}
+
+/// Applies the XML/HTML `match` dict over `options`.
+fn apply_xml_match_options(
+    options: &mut XmlMatchOptions,
+    match_options: &Bound<'_, PyDict>,
+) -> PyResult<()> {
+    for (key, value) in match_options.iter() {
+        let key: String = key.extract()?;
+        if key == "canonicalize_first" {
+            if value.cast::<PyBool>().is_err() {
+                return Err(PyTypeError::new_err(
+                    "match option 'canonicalize_first' must be a bool",
+                ));
+            }
+            options.canonicalize_first = value.extract()?;
+            continue;
+        }
+        let value: String = value.extract()?;
+        match key.as_str() {
+            "comments" => {
+                options.comments = match value.as_str() {
+                    "strict" => CommentsBehavior::Strict,
+                    "ignore" => CommentsBehavior::Ignore,
+                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
+                };
+            }
+            "attribute_order" => {
+                options.attribute_order = match value.as_str() {
+                    "strict" => AttributeOrder::Strict,
+                    "ignore" => AttributeOrder::Ignore,
+                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
+                };
+            }
+            "attribute_values" => {
+                options.attribute_values = match value.as_str() {
+                    "strict" => AttributeValues::Strict,
+                    "normalize" => AttributeValues::Normalize,
+                    other => return Err(invalid_match_value(&key, other, "strict or normalize")),
+                };
+            }
+            "text_content" => {
+                options.text_content = match value.as_str() {
+                    "strict" => TextBehavior::Strict,
+                    "normalize" => TextBehavior::Normalize,
+                    other => return Err(invalid_match_value(&key, other, "strict or normalize")),
+                };
+            }
+            "element_position" => {
+                options.element_position = match value.as_str() {
+                    "strict" => ElementPosition::Strict,
+                    "ignore" => ElementPosition::Ignore,
+                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
+                };
+            }
+            "namespace_prefix" => {
+                options.namespace_prefix = match value.as_str() {
+                    "significant" => NamespacePrefix::Significant,
+                    "ignore" => NamespacePrefix::Ignore,
+                    other => return Err(invalid_match_value(&key, other, "significant or ignore")),
+                };
+            }
+            other => return Err(unknown_match_option(other, &XML_MATCH_OPTIONS)),
+        }
+    }
+    Ok(())
+}
+
+/// The JSON/YAML `match` dict's `key_order` behavior, if given.
+fn key_order_match_option(match_options: &Bound<'_, PyDict>) -> PyResult<Option<KeyOrderBehavior>> {
+    let mut key_order = None;
+    for (key, value) in match_options.iter() {
+        let key: String = key.extract()?;
+        match key.as_str() {
+            "key_order" => {
+                let value: String = value.extract()?;
+                key_order = Some(match value.as_str() {
+                    "strict" => KeyOrderBehavior::Strict,
+                    "ignore" => KeyOrderBehavior::Ignore,
+                    other => return Err(invalid_match_value(&key, other, "strict or ignore")),
+                });
+            }
+            other => return Err(unknown_match_option(other, &["key_order"])),
+        }
+    }
+    Ok(key_order)
+}
+
+/// Per-dimension match options for `format` over the preset `profile`
+/// (Ruby Canon's `match:` hash merged over the resolved profile): the
+/// canon-rs `CustomMatchOptions` for the format.
+fn custom_match_options(
+    format: Format,
+    profile: Profile,
+    match_options: Option<&Bound<'_, PyDict>>,
+) -> PyResult<CustomMatchOptions> {
+    match format {
+        Format::Xml | Format::Html | Format::Html4 | Format::Html5 => {
+            let mut xml = xml_profile_match_options(format, profile);
+            if let Some(match_options) = match_options {
+                apply_xml_match_options(&mut xml, match_options)?;
+            }
+            Ok(CustomMatchOptions::Xml(xml))
+        }
+        Format::Json => {
+            let mut json = JsonMatchOptions::from_profile(profile).map_err(canon_err)?;
+            if let Some(Some(key_order)) = match_options.map(key_order_match_option).transpose()? {
+                json.key_order = key_order;
+            }
+            Ok(CustomMatchOptions::Json(json))
+        }
+        Format::Yaml => {
+            let mut yaml = YamlMatchOptions::from_profile(profile).map_err(canon_err)?;
+            if let Some(Some(key_order)) = match_options.map(key_order_match_option).transpose()? {
+                yaml.key_order = key_order;
+            }
+            Ok(CustomMatchOptions::Yaml(yaml))
+        }
+        Format::String => Err(PyValueError::new_err(
+            "match options are not supported for the string format",
+        )),
+    }
+}
+
+/// The effective per-dimension options of `options` as a Python dict.
+fn match_options_object<'py>(
+    py: Python<'py>,
+    options: CustomMatchOptions,
+) -> PyResult<Bound<'py, PyDict>> {
+    let dict = PyDict::new(py);
+    match options {
+        CustomMatchOptions::Xml(xml) => {
+            dict.set_item(
+                "text_content",
+                match xml.text_content {
+                    TextBehavior::Strict => "strict",
+                    TextBehavior::Normalize => "normalize",
+                },
+            )?;
+            dict.set_item(
+                "attribute_values",
+                match xml.attribute_values {
+                    AttributeValues::Strict => "strict",
+                    AttributeValues::Normalize => "normalize",
+                },
+            )?;
+            dict.set_item(
+                "attribute_order",
+                match xml.attribute_order {
+                    AttributeOrder::Strict => "strict",
+                    AttributeOrder::Ignore => "ignore",
+                },
+            )?;
+            dict.set_item(
+                "element_position",
+                match xml.element_position {
+                    ElementPosition::Strict => "strict",
+                    ElementPosition::Ignore => "ignore",
+                },
+            )?;
+            dict.set_item(
+                "comments",
+                match xml.comments {
+                    CommentsBehavior::Strict => "strict",
+                    CommentsBehavior::Ignore => "ignore",
+                },
+            )?;
+            dict.set_item(
+                "namespace_prefix",
+                match xml.namespace_prefix {
+                    NamespacePrefix::Significant => "significant",
+                    NamespacePrefix::Ignore => "ignore",
+                },
+            )?;
+            dict.set_item("canonicalize_first", xml.canonicalize_first)?;
+        }
+        CustomMatchOptions::Json(json) => {
+            dict.set_item(
+                "key_order",
+                match json.key_order {
+                    KeyOrderBehavior::Strict => "strict",
+                    KeyOrderBehavior::Ignore => "ignore",
+                },
+            )?;
+        }
+        CustomMatchOptions::Yaml(yaml) => {
+            dict.set_item(
+                "key_order",
+                match yaml.key_order {
+                    KeyOrderBehavior::Strict => "strict",
+                    KeyOrderBehavior::Ignore => "ignore",
+                },
+            )?;
+        }
+    }
+    Ok(dict)
+}
+
+/// A named custom match profile: a name plus the per-dimension options
+/// it resolves to over the format's default profile (Ruby Canon's
+/// `define_profile`; canon-rs `ProfileDefinition`).
+#[pyclass(name = "ProfileDefinition")]
+pub struct ProfileDefinition {
+    name: String,
+    format: Format,
+    definition: RsProfileDefinition,
+}
+
+impl ProfileDefinition {
+    fn check_format(&self, format: Format) -> PyResult<()> {
+        if format != self.format {
+            return Err(PyValueError::new_err(format!(
+                "profile definition '{}' is for {}, not {}",
+                self.name,
+                self.format.as_str(),
+                format.as_str()
+            )));
+        }
+        Ok(())
+    }
+}
+
+#[pymethods]
+impl ProfileDefinition {
+    #[new]
+    #[pyo3(signature = (name, *, format = "xml", r#match = None))]
+    fn new(name: &str, format: &str, r#match: Option<&Bound<'_, PyDict>>) -> PyResult<Self> {
+        let format = format_from(format)?;
+        if format == Format::String {
+            return Err(PyValueError::new_err(
+                "profile definitions cannot be defined for the string format",
+            ));
+        }
+        let options = custom_match_options(format, Profile::Default, r#match)?;
+        Ok(ProfileDefinition {
+            name: name.to_owned(),
+            format,
+            definition: RsProfileDefinition::new(name, options),
+        })
+    }
+
+    /// The profile's name.
+    #[getter]
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The format the profile definition was built for.
+    #[getter]
+    fn format(&self) -> &'static str {
+        self.format.as_str()
+    }
+
+    /// The profile's effective per-dimension match options.
+    #[getter]
+    fn options<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        match_options_object(py, self.definition.options())
+    }
+
+    /// The structured comparison of `first` and `second` under this
+    /// profile definition.
+    #[pyo3(signature = (format, first, second))]
+    fn diff(
+        &self,
+        py: Python<'_>,
+        format: &str,
+        first: &Bound<'_, PyAny>,
+        second: &Bound<'_, PyAny>,
+    ) -> PyResult<ComparisonResult> {
+        let format = format_from(format)?;
+        self.check_format(format)?;
+        let first = content_text(first, "first")?;
+        let second = content_text(second, "second")?;
+        let result = self
+            .definition
+            .diff(format, &first, &second)
+            .map_err(canon_err)?;
+        comparison_result(py, result)
+    }
+
+    /// True when `first` and `second` are equivalent under this profile
+    /// definition.
+    #[pyo3(signature = (format, first, second))]
+    fn equivalent(
+        &self,
+        format: &str,
+        first: &Bound<'_, PyAny>,
+        second: &Bound<'_, PyAny>,
+    ) -> PyResult<bool> {
+        let format = format_from(format)?;
+        self.check_format(format)?;
+        let first = content_text(first, "first")?;
+        let second = content_text(second, "second")?;
+        self.definition
+            .equivalent(format, &first, &second)
+            .map_err(canon_err)
+    }
+
+    fn to_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let dict = PyDict::new(py);
+        dict.set_item("name", &self.name)?;
+        dict.set_item("format", self.format.as_str())?;
+        dict.set_item("options", self.options(py)?)?;
+        Ok(dict)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "<canon.ProfileDefinition name={} format={}>",
+            self.name,
+            self.format.as_str()
+        )
+    }
+}
+
+fn profile_name(profile: &Bound<'_, PyAny>) -> PyResult<String> {
+    profile.extract::<String>().map_err(|_| {
+        PyTypeError::new_err("profile must be a profile name or a canon.ProfileDefinition")
+    })
+}
+
+fn definition_match_conflict() -> PyErr {
+    PyValueError::new_err(
+        "match options cannot be combined with a ProfileDefinition profile (the definition already carries its options)",
+    )
+}
+
+/// The comparison lane selected by the `profile` and `match` keywords.
+enum ComparisonSetup {
+    Preset {
+        profile: Profile,
+        custom: Option<CustomMatchOptions>,
+    },
+    Definition(RsProfileDefinition),
+}
+
+fn comparison_setup(
+    format: Format,
+    profile: Option<&Bound<'_, PyAny>>,
+    match_options: Option<&Bound<'_, PyDict>>,
+) -> PyResult<ComparisonSetup> {
+    let Some(profile) = profile else {
+        let custom = match match_options {
+            Some(match_options) => Some(custom_match_options(
+                format,
+                Profile::Default,
+                Some(match_options),
+            )?),
+            None => None,
+        };
+        return Ok(ComparisonSetup::Preset {
+            profile: Profile::Default,
+            custom,
+        });
+    };
+    if let Ok(definition) = profile.cast::<ProfileDefinition>() {
+        if match_options.is_some() {
+            return Err(definition_match_conflict());
+        }
+        let definition = definition.borrow();
+        definition.check_format(format)?;
+        return Ok(ComparisonSetup::Definition(definition.definition.clone()));
+    }
+    let preset = profile_from(&profile_name(profile)?)?;
+    let custom = match match_options {
+        Some(match_options) => Some(custom_match_options(format, preset, Some(match_options))?),
+        None => None,
+    };
+    Ok(ComparisonSetup::Preset {
+        profile: preset,
+        custom,
+    })
+}
+
+/// True when `first` and `second` are canonically equivalent under
+/// `profile` — a preset profile name or a `canon.ProfileDefinition` (the
+/// format's default profile when omitted) — with optional per-dimension
+/// `match` options merged over the profile (`XmlMatchOptions` dimensions
+/// for XML/HTML, `key_order` for JSON and YAML).
+#[pyfunction]
+#[pyo3(signature = (format, first, second, *, profile = None, r#match = None))]
+fn equivalent(
+    format: &str,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: Option<&Bound<'_, PyAny>>,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<bool> {
+    let format = format_from(format)?;
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    match comparison_setup(format, profile, r#match)? {
+        ComparisonSetup::Definition(definition) => definition
+            .equivalent(format, &first, &second)
+            .map_err(canon_err),
+        ComparisonSetup::Preset { profile, custom } => match custom {
+            Some(custom) => {
+                let options = CompareOptions {
+                    profile,
+                    custom: Some(custom),
+                };
+                equivalent_with_options(format, &first, &second, &options).map_err(canon_err)
+            }
+            None => equivalent_with_profile(format, &first, &second, profile).map_err(canon_err),
+        },
+    }
+}
+
+/// The structured comparison of `first` and `second` under `profile` — a
+/// preset profile name or a `canon.ProfileDefinition` (the format's
+/// default profile when omitted) — with optional per-dimension `match`
+/// options merged over the profile (`XmlMatchOptions` dimensions for
+/// XML/HTML, `key_order` for JSON and YAML).
+#[pyfunction]
+#[pyo3(signature = (format, first, second, *, profile = None, r#match = None))]
+fn diff(
+    py: Python<'_>,
+    format: &str,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: Option<&Bound<'_, PyAny>>,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<ComparisonResult> {
+    let format = format_from(format)?;
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    let result = match comparison_setup(format, profile, r#match)? {
+        ComparisonSetup::Definition(definition) => definition
+            .diff(format, &first, &second)
+            .map_err(canon_err)?,
+        ComparisonSetup::Preset { profile, custom } => match custom {
+            Some(custom) => {
+                let options = CompareOptions {
+                    profile,
+                    custom: Some(custom),
+                };
+                diff_with_options(format, &first, &second, &options).map_err(canon_err)?
+            }
+            None => diff_with_profile(format, &first, &second, profile).map_err(canon_err)?,
+        },
+    };
+    comparison_result(py, result)
 }
 
 /// Parses the semantic-diff keyword options into canon-rs
@@ -877,7 +1249,12 @@ fn semantic_options(
         options.match_by = Some(MatchBy::parse(format, spec));
     }
     if let Some(match_options) = match_options {
-        options.custom = Some(custom_match_options(format, profile, match_options)?);
+        if matches!(format, Format::Json | Format::Yaml | Format::String) {
+            return Err(PyValueError::new_err(
+                "match options are only supported for XML and HTML semantic diffs",
+            ));
+        }
+        options.custom = Some(custom_match_options(format, profile, Some(match_options))?);
     }
     Ok(options)
 }
@@ -895,7 +1272,7 @@ fn semantic_options(
 /// (default False); `max_node_count` (default 100000, 0 disables the
 /// check); `match` (XML/HTML per-dimension match options: `comments`,
 /// `attribute_order`, `attribute_values`, `text_content`,
-/// `element_position`).
+/// `element_position`, `namespace_prefix`, `canonicalize_first`).
 #[pyfunction]
 #[pyo3(signature = (
     format,
@@ -1566,6 +1943,7 @@ fn rdfc_diff<'py>(
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Difference>()?;
     m.add_class::<ComparisonResult>()?;
+    m.add_class::<ProfileDefinition>()?;
     m.add_class::<SemanticDifference>()?;
     m.add_class::<SemanticDiffResult>()?;
     m.add("DEFAULT_CHUNK_SIZE", DEFAULT_CHUNK_SIZE)?;
