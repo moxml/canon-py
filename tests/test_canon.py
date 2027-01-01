@@ -3,9 +3,9 @@
 The conformance tests drive every row of the canon-rs corpus through
 the bindings — the same canonical bytes, digests, equivalence answers
 and structured differences the Ruby canon gem and the Rust crate pin.
-The vendored dataset is a snapshot of moxml/canon-rs
-``tests/fixtures/{conformance,html_conformance}.json`` (synced with
-canon-rs 0.1.9; the corpus itself is generated from the Ruby gem).
+The dataset is derived from the pinned moxml/conformance corpus by
+``scripts/fetch-conformance.sh`` (``tools/export_legacy_views.py``); the
+legacy views are untracked and must not be committed.
 """
 
 import json

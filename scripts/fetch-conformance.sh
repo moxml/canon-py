@@ -1,38 +1,83 @@
 #!/usr/bin/env bash
-# Fetch the generated cross-runtime parity matrix from moxml/conformance
-# (registry/parity-matrix.json + registry/versions.json, moxml/conformance#3)
-# at the pinned CONFORMANCE_REF with a sha256 pin.
+# Fetch conformance artifacts from moxml/conformance at the pinned
+# CONFORMANCE_REF with sha256 pins:
 #
-# The generated manifest lands in tests/data/parity_matrix.json (gitignored);
-# the hand-maintained copy is gone and must not be committed again. The
-# canonical pin values are listed in moxml/conformance dist/pins.json.
+#   1. the generated cross-runtime parity matrix
+#      (registry/parity-matrix.json + registry/versions.json,
+#      moxml/conformance#3) -> tests/data/parity_matrix.json;
+#   2. the legacy corpus views (conformance.json + html_conformance.json)
+#      reconstructed from the pinned corpus by tools/export_legacy_views.py
+#      (moxml/conformance#2) -> tests/data/conformance.json and
+#      tests/data/html_conformance.json.
+#
+# All outputs are gitignored; the hand-maintained copies are gone and must
+# not be committed again. The canonical parity pin values are listed in
+# moxml/conformance dist/pins.json.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
-CONFORMANCE_REF="${CONFORMANCE_REF:-95edf32ee14a7965f6fb76219b42f223189074f5}"
+CONFORMANCE_REF="${CONFORMANCE_REF:-e4b9895e5ff141adb0cdfefe66f39f139f126d13}"
 PARITY_MATRIX_SHA256="${PARITY_MATRIX_SHA256:-b4816705c552bdd366a6559885b25c30d32ee8869f42dad1aefe8b2375d78e60}"
-target="$here/tests/data/parity_matrix.json"
-pin="$here/tests/data/.pin-parity_matrix.json"
+LEGACY_CONFORMANCE_SHA256="${LEGACY_CONFORMANCE_SHA256:-c896ebe436c8cc17cd4247679e685764b36c4883cf3308347359cb777d47a0ca}"
+LEGACY_HTML_SHA256="${LEGACY_HTML_SHA256:-c5c9e4dd6f50a02f7367e02e168cfa5e3bdc7ccc82bc26db821e0e761c1f63bf}"
+data_dir="$here/tests/data"
+target="$data_dir/parity_matrix.json"
+pin="$data_dir/.pin-parity_matrix.json"
+views_pin="$data_dir/.pin-legacy-views.json"
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
   else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-if [ -f "$pin" ] && [ "$(cat "$pin")" = "$CONFORMANCE_REF" ] && [ -f "$target" ]; then
-  exit 0
-fi
+fetch_parity_matrix() {
+  if [ -f "$pin" ] && [ "$(cat "$pin")" = "$CONFORMANCE_REF" ] && [ -f "$target" ]; then
+    return 0
+  fi
+  mkdir -p "$data_dir"
+  tmp="$(mktemp)"
+  curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 20 -o "$tmp" \
+    "https://raw.githubusercontent.com/moxml/conformance/${CONFORMANCE_REF}/dist/parity-matrix.json"
+  actual="$(sha256_of "$tmp")"
+  if [ "$actual" != "$PARITY_MATRIX_SHA256" ]; then
+    echo "checksum mismatch for parity-matrix.json: expected ${PARITY_MATRIX_SHA256}, got ${actual}" >&2
+    rm -f "$tmp"
+    exit 1
+  fi
+  mv "$tmp" "$target"
+  printf '%s\n' "$CONFORMANCE_REF" > "$pin"
+  echo "tests/data/parity_matrix.json fetched from moxml/conformance at $CONFORMANCE_REF"
+}
 
-mkdir -p "$here/tests/data"
-tmp="$(mktemp)"
-curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 20 -o "$tmp" \
-  "https://raw.githubusercontent.com/moxml/conformance/${CONFORMANCE_REF}/dist/parity-matrix.json"
-actual="$(sha256_of "$tmp")"
-if [ "$actual" != "$PARITY_MATRIX_SHA256" ]; then
-  echo "checksum mismatch for parity-matrix.json: expected ${PARITY_MATRIX_SHA256}, got ${actual}" >&2
-  rm -f "$tmp"
-  exit 1
-fi
-mv "$tmp" "$target"
-printf '%s\n' "$CONFORMANCE_REF" > "$pin"
-echo "tests/data/parity_matrix.json fetched from moxml/conformance at $CONFORMANCE_REF"
+fetch_legacy_views() {
+  if [ -f "$views_pin" ] && [ "$(cat "$views_pin")" = "$CONFORMANCE_REF" ] \
+    && [ -f "$data_dir/conformance.json" ] \
+    && [ -f "$data_dir/html_conformance.json" ]; then
+    return 0
+  fi
+  mkdir -p "$data_dir"
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf "$tmpdir"' RETURN
+  mkdir -p "$tmpdir/corpus"
+  curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 20 \
+    -o "$tmpdir/corpus.tar.gz" \
+    "https://github.com/moxml/conformance/archive/${CONFORMANCE_REF}.tar.gz"
+  tar -xzf "$tmpdir/corpus.tar.gz" -C "$tmpdir/corpus" --strip-components=1
+  python3 "$tmpdir/corpus/tools/export_legacy_views.py" \
+    --corpus "$tmpdir/corpus" --out-dir "$data_dir"
+  actual="$(sha256_of "$data_dir/conformance.json")"
+  if [ "$actual" != "$LEGACY_CONFORMANCE_SHA256" ]; then
+    echo "checksum mismatch for conformance.json: expected ${LEGACY_CONFORMANCE_SHA256}, got ${actual}" >&2
+    exit 1
+  fi
+  actual="$(sha256_of "$data_dir/html_conformance.json")"
+  if [ "$actual" != "$LEGACY_HTML_SHA256" ]; then
+    echo "checksum mismatch for html_conformance.json: expected ${LEGACY_HTML_SHA256}, got ${actual}" >&2
+    exit 1
+  fi
+  printf '%s\n' "$CONFORMANCE_REF" > "$views_pin"
+  echo "tests/data/{conformance,html_conformance}.json derived from moxml/conformance at $CONFORMANCE_REF"
+}
+
+fetch_parity_matrix
+fetch_legacy_views
