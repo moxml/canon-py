@@ -385,11 +385,13 @@ canonical rows plus the `test074` poison-clique refusal) and pins the
 W3C RDFC-1.0 spec examples, canonical N-Quads escaping, blank node
 relabeling invariance, N-Quads parse refusals, diff shapes and the
 work-budget error. The corpus is generated from the Ruby gem; the
-dataset under `tests/data/` is a snapshot of `moxml/canon-rs`
-`tests/fixtures/{conformance,html_conformance}.json` (synced with
-canon-rs 0.1.11), and the `corpus-drift` CI job compares the snapshot
-against canon-rs main so a canonical-form change on any side lands as a
-red run.
+legacy views under `tests/data/` (`conformance.json`,
+`html_conformance.json`) are derived from the pinned
+`moxml/conformance` corpus at `CONFORMANCE_REF` by
+`scripts/fetch-conformance.sh` (`tools/export_legacy_views.py`) and are
+never committed. The `corpus-views` CI job derives them from the pinned
+corpus and verifies their SHA-256 pins so a canonical-form change lands
+as a red run.
 
 ## Development
 
