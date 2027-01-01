@@ -249,7 +249,7 @@ def test_string_format_compares_plain_text():
 def test_format_names_are_case_insensitive_and_validated():
     assert canon.canonical_form("XML", "<r/>") == "<r></r>"
     with pytest.raises(ValueError, match="Unsupported format"):
-        canon.canonical_form("toml", "a = 1")
+        canon.canonical_form("bogus", "a = 1")
     with pytest.raises(ValueError, match="unknown profile"):
         canon.equivalent("xml", "<r/>", "<r/>", profile="lenient")
 

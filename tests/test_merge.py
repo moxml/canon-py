@@ -458,8 +458,8 @@ def test_conflict_values_convert_to_python_objects():
 
 
 def test_unsupported_merge_formats_are_refused():
-    # canon-rs 0.1.13 added the XML/HTML/TOML inline merge (moxml/canon-py#18);
-    # the comparison-only string format is still refused by the merge lane.
+    # canon-rs 0.1.13 merges JSON, YAML, TOML, XML and HTML; the
+    # comparison-only string format is still refused by the merge lane.
     with pytest.raises(ValueError, match="Unsupported merge format"):
         canon.merge("a", "b", "c", format="string")
 
@@ -476,6 +476,167 @@ def test_xml_merge_is_exposed_with_canon_rs_0_1_13():
     assert "<a>10</a><b>20</b>" in result["merged"]
 
 
+def test_xml_merge_conflict_shapes_and_selector_paths():
+    result = canon.merge(
+        '<doc><a x="1">old</a></doc>',
+        '<doc><a x="2">old</a></doc>',
+        '<doc><a x="3">old</a></doc>',
+        format="xml",
+    )
+    assert result["clean"] is False
+    assert result["merged"] == canon.canonical_form(
+        "xml", '<doc><a x="2">old</a></doc>'
+    )
+    assert result["conflicts"] == [
+        {
+            "path": "doc/a/@x",
+            "reason": "value",
+            "base": "1",
+            "ours": "2",
+            "theirs": "3",
+        }
+    ]
+    assert_conflicts_symmetric(
+        "xml",
+        '<doc><a x="1">old</a></doc>',
+        '<doc><a x="2">old</a></doc>',
+        '<doc><a x="3">old</a></doc>',
+    )
+
+    text = canon.merge(
+        "<doc><a>old</a></doc>",
+        "<doc><a>ours</a></doc>",
+        "<doc><a>theirs</a></doc>",
+        format="xml",
+    )
+    assert text["conflicts"] == [
+        {
+            "path": "doc/a/text()[1]",
+            "reason": "value",
+            "base": "old",
+            "ours": "ours",
+            "theirs": "theirs",
+        }
+    ]
+    assert text["merged"] == canon.canonical_form("xml", "<doc><a>ours</a></doc>")
+
+
+def test_xml_identity_alignment_and_identity_attribute_option():
+    base = '<doc><item xml:id="a">1</item><item xml:id="b">2</item><item xml:id="c">3</item></doc>'
+    ours = '<doc><item xml:id="c">3</item><item xml:id="a">1</item><item xml:id="b">2</item></doc>'
+    theirs = '<doc><item xml:id="a">10</item><item xml:id="b">2</item><item xml:id="c">3</item></doc>'
+    result = canon.merge(base, ours, theirs, format="xml")
+    assert result["clean"] is True, result["conflicts"]
+    assert result["merged"] == canon.canonical_form(
+        "xml",
+        '<doc><item xml:id="c">3</item><item xml:id="a">10</item><item xml:id="b">2</item></doc>',
+    )
+
+    # Without the option, `id` is an ordinary XML attribute (the default
+    # key is `xml:id`), so a move and an edit overlap.
+    base = '<doc><item id="a">1</item><item id="b">2</item></doc>'
+    ours = '<doc><item id="b">2</item><item id="a">1</item></doc>'
+    theirs = '<doc><item id="a">10</item><item id="b">2</item></doc>'
+    default = canon.merge(base, ours, theirs, format="xml")
+    assert default["clean"] is False
+    keyed = canon.merge(base, ours, theirs, format="xml", identity_attribute="id")
+    assert keyed["clean"] is True, keyed["conflicts"]
+    assert keyed["merged"] == canon.canonical_form(
+        "xml", '<doc><item id="b">2</item><item id="a">10</item></doc>'
+    )
+
+    # Clark notation selects a namespaced attribute; `""` disables identity
+    # alignment.
+    base = '<doc xmlns:x="urn:id"><item x:key="a">1</item><item x:key="b">2</item></doc>'
+    ours = '<doc xmlns:x="urn:id"><item x:key="b">2</item><item x:key="a">1</item></doc>'
+    theirs = '<doc xmlns:x="urn:id"><item x:key="a">10</item><item x:key="b">2</item></doc>'
+    clark = canon.merge(
+        base, ours, theirs, format="xml", identity_attribute="{urn:id}key"
+    )
+    assert clark["clean"] is True, clark["conflicts"]
+    assert clark["merged"] == canon.canonical_form(
+        "xml",
+        '<doc xmlns:x="urn:id"><item x:key="b">2</item><item x:key="a">10</item></doc>',
+    )
+    disabled = canon.merge(
+        '<doc><item xml:id="a">1</item><item xml:id="b">2</item></doc>',
+        '<doc><item xml:id="b">2</item><item xml:id="a">1</item></doc>',
+        '<doc><item xml:id="a">10</item><item xml:id="b">2</item></doc>',
+        format="xml",
+        identity_attribute="",
+    )
+    assert disabled["clean"] is False
+
+
+def test_html_merge_by_id_alignment_and_conflict_selector():
+    result = canon.merge(
+        '<div><p id="a">one</p><p id="b">two</p></div>',
+        '<div><p id="a" class="lead">one</p><p id="b">two</p></div>',
+        '<div><p id="a">one</p><p id="b">TWO</p></div>',
+        format="html",
+    )
+    assert result["clean"] is True, result["conflicts"]
+    assert result["merged"] == canon.canonical_form(
+        "html",
+        '<div><p id="a" class="lead">one</p><p id="b">TWO</p></div>',
+    )
+
+    conflict = canon.merge(
+        '<p id="a">one</p>', '<p id="a">ours</p>', '<p id="a">theirs</p>',
+        format="html",
+    )
+    assert conflict["clean"] is False
+    assert conflict["conflicts"] == [
+        {
+            "path": "html/body/p/text()[1]",
+            "reason": "value",
+            "base": "one",
+            "ours": "ours",
+            "theirs": "theirs",
+        }
+    ]
+    assert conflict["merged"] == canon.canonical_form(
+        "html", '<p id="a">ours</p>'
+    )
+
+    add_add = canon.merge(
+        '<p id="a">x</p>',
+        '<p id="a" class="ours">x</p>',
+        '<p id="a" class="theirs">x</p>',
+        format="html",
+    )
+    assert add_add["conflicts"] == [
+        {
+            "path": "html/body/p/@class",
+            "reason": "add_add",
+            "base": None,
+            "ours": "ours",
+            "theirs": "theirs",
+        }
+    ]
+
+
+def test_html4_and_html5_merge_too():
+    for format_name in ("html", "html4", "html5"):
+        result = canon.merge(
+            '<div><p id="a">one</p></div>',
+            '<div><p id="a" class="x">one</p></div>',
+            '<div><p id="a">ONE</p></div>',
+            format=format_name,
+        )
+        assert result["clean"] is True, (format_name, result["conflicts"])
+        assert result["merged"] == canon.canonical_form(
+            "html", '<div><p id="a" class="x">ONE</p></div>'
+        ), format_name
+
+
+def test_malformed_markup_merge_raises_value_error():
+    with pytest.raises(ValueError, match="XML parse error"):
+        canon.merge("<doc>", "<doc/>", "<doc/>", format="xml")
+    with pytest.raises(TypeError):
+        canon.merge("<div/>", "<div/>", "<div/>", format="html", identity_attribute=42)
+
+
 def test_malformed_inputs_raise_value_errors():
     with pytest.raises(ValueError):
         merge_json("{", "{}", "{}")
@@ -484,7 +645,7 @@ def test_malformed_inputs_raise_value_errors():
     with pytest.raises(ValueError):
         merge_yaml("a: [1, 2\n", "a: 1\n", "a: 1\n")
     with pytest.raises(ValueError, match="Unsupported format"):
-        canon.merge("{}", "{}", "{}", format="toml")
+        canon.merge("{}", "{}", "{}", format="bogus")
 
 
 def test_yaml_colliding_pointer_spelling_is_unrepresentable():

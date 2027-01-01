@@ -1,42 +1,66 @@
 //! canon._native — the Python runtime of the canon contract.
 //!
 //! A thin PyO3 shell over the [`canon_rs`] crate (canon-rs, published on
-//! crates.io): the canonical forms (Inclusive C14N 1.1 for XML, RFC 8785
-//! JCS for JSON, Psych-byte YAML, the HTML canonical form), the canonical
+//! crates.io): the canonical forms (Inclusive C14N 1.1, Exclusive C14N
+//! and node-set subset C14N for XML, RFC 8785 JCS for JSON, Psych-byte
+//! YAML, canonical TOML, the HTML canonical form), the canonical
 //! SHA-256 digests, the streaming canonical digest and canonical writer,
 //! the canonical-equivalence comparison with structured differences, the
 //! semantic tree diff (signature-based matching producing INSERT /
 //! DELETE / UPDATE / MOVE operations), the standard patch formats
 //! (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch, RFC 5261 XML
-//! Patch), the structural three-way merge, deterministic CBOR
-//! (RFC 8949 Section 4.2.1) and RDF Dataset Canonicalization 1.0
-//! (RDFC-1.0 for N-Quads) live in Rust and are bound here, never
-//! re-ported. Every conversion is Python-object shaping; every canon-rs
-//! failure is the contract's typed error raised as `ValueError`.
+//! Patch), the structural three-way merge (JSON, YAML, TOML, XML and
+//! HTML), deterministic CBOR (RFC 8949 Section 4.2.1), RDF Dataset
+//! Canonicalization 1.0 (RDFC-1.0 for N-Quads), JSON-LD 1.1 expansion
+//! to RDF, YAML multi-document streams and JSON Lines, and the agent
+//! payload signing-preimage helpers (RFC 8785 JCS, RFC 7638 JWK
+//! thumbprint, RFC 7515 JWS signing input) live in Rust and are bound
+//! here, never re-ported. Every conversion is Python-object shaping;
+//! every canon-rs failure is the contract's typed error raised as
+//! `ValueError`.
 
-use canon_rs::merge::{merge as rs_merge, MergeResult as RsMergeResult};
+use canon_rs::agent_payload as rs_agent_payload;
+use canon_rs::merge::{
+    merge_with_options as rs_merge_with_options, MergeOptions as RsMergeOptions,
+    MergeResult as RsMergeResult,
+};
+use canon_rs::multidoc::JsonlOptions as RsJsonlOptions;
 use canon_rs::patch::{self as rs_patch, PatchValue};
 use canon_rs::{
     canonical_bytes as rs_canonical_bytes, canonical_digest as rs_canonical_digest,
     canonical_form_with as rs_canonical_form_with,
+    canonicalize_exclusive_with as rs_canonicalize_exclusive_with,
+    canonicalize_subset as rs_canonicalize_subset,
     cbor_canonical_digest as rs_cbor_canonical_digest,
     cbor_canonical_form as rs_cbor_canonical_form, cbor_diff as rs_cbor_diff,
     cbor_equivalent as rs_cbor_equivalent, diff_with_options, diff_with_profile,
     equivalent_with_options, equivalent_with_profile, jcs_canonicalize as rs_jcs_canonicalize,
+    jsonl_canonical_digest_with as rs_jsonl_canonical_digest_with,
+    jsonl_canonical_form_with as rs_jsonl_canonical_form_with,
+    jsonl_digests_with as rs_jsonl_digests_with, jsonl_equivalent_with as rs_jsonl_equivalent_with,
+    jsonld_canonical_digest as rs_jsonld_canonical_digest,
+    jsonld_canonical_rdf as rs_jsonld_canonical_rdf, jsonld_equivalent as rs_jsonld_equivalent,
     rdfc_canonical_digest as rs_rdfc_canonical_digest, rdfc_canonicalize as rs_rdfc_canonicalize,
     rdfc_diff as rs_rdfc_diff, rdfc_equivalent as rs_rdfc_equivalent,
     ruby_canonical_digest as rs_ruby_canonical_digest,
     ruby_canonical_form as rs_ruby_canonical_form,
     semantic_diff_json_with_options as rs_semantic_diff_json_with_options,
     semantic_diff_with_options as rs_semantic_diff_with_options,
-    semantic_equivalent_with_options as rs_semantic_equivalent_with_options, AttributeOrder,
-    AttributeValues, CanonicalStream as RsCanonicalStream, CanonicalizeOptions, CommentsBehavior,
-    CompareOptions, ComparisonResult as RsComparisonResult, CustomMatchOptions, DiffValue,
-    Difference as RsDifference, DigestStream as RsDigestStream, ElementPosition, Error, Format,
-    JsonMatchOptions, JsonNumber, JsonValue, KeyOrderBehavior, MatchBy, NamespacePrefix, Profile,
-    ProfileDefinition as RsProfileDefinition, SemanticDiffOptions,
-    SemanticDiffResult as RsSemanticDiffResult, SemanticDifference as RsSemanticDifference,
-    TextBehavior, TomlMatchOptions, XmlMatchOptions, YamlMatchOptions,
+    semantic_equivalent_with_options as rs_semantic_equivalent_with_options,
+    toml_canonical_digest as rs_toml_canonical_digest,
+    toml_canonical_form as rs_toml_canonical_form,
+    yaml_multidoc_canonical_digest as rs_yaml_multidoc_canonical_digest,
+    yaml_multidoc_canonical_form as rs_yaml_multidoc_canonical_form,
+    yaml_multidoc_digests as rs_yaml_multidoc_digests,
+    yaml_multidoc_equivalent as rs_yaml_multidoc_equivalent, AttributeOrder, AttributeValues,
+    CanonicalStream as RsCanonicalStream, CanonicalizeOptions, CommentsBehavior, CompareOptions,
+    ComparisonResult as RsComparisonResult, CustomMatchOptions, DiffValue,
+    Difference as RsDifference, DigestStream as RsDigestStream, ElementPosition, Error,
+    ExclusiveC14nOptions, Format, JsonMatchOptions, JsonNumber, JsonValue, KeyOrderBehavior,
+    MatchBy, NamespacePrefix, Profile, ProfileDefinition as RsProfileDefinition,
+    SemanticDiffOptions, SemanticDiffResult as RsSemanticDiffResult,
+    SemanticDifference as RsSemanticDifference, TextBehavior, TomlMatchOptions, XmlMatchOptions,
+    YamlMatchOptions,
 };
 use pyo3::conversion::IntoPyObjectExt;
 use pyo3::exceptions::{PyOSError, PyTypeError, PyValueError};
@@ -51,17 +75,10 @@ fn canon_err(error: Error) -> PyErr {
     PyValueError::new_err(error.to_string())
 }
 
-/// Format name (`"xml"`, `"json"`, `"yaml"`, `"string"`, `"html"`,
-/// `"html4"`, `"html5"`; case-insensitive) — unknown names are refused.
+/// Format name (`"xml"`, `"json"`, `"yaml"`, `"toml"`, `"string"`,
+/// `"html"`, `"html4"`, `"html5"`; case-insensitive) — unknown names are
+/// refused.
 fn format_from(name: &str) -> PyResult<Format> {
-    // canon-rs 0.1.13 added the TOML format; the Python TOML wrappers are
-    // tracked separately (moxml/canon-py#20), so the binding keeps refusing
-    // "toml" loudly until they land.
-    if name.eq_ignore_ascii_case("toml") {
-        return Err(PyValueError::new_err(
-            "Unsupported format: toml (Python TOML wrappers are tracked in moxml/canon-py#20)",
-        ));
-    }
     name.parse::<Format>().map_err(canon_err)
 }
 
@@ -682,8 +699,8 @@ fn version() -> &'static str {
 }
 
 /// The canonical form of `content` in `format` (C14N 1.1 for XML with
-/// `with_comments`, RFC 8785 JCS for JSON, key-sorted YAML, the HTML
-/// canonical form).
+/// `with_comments`, RFC 8785 JCS for JSON, key-sorted YAML, canonical
+/// TOML, the HTML canonical form).
 #[pyfunction]
 #[pyo3(signature = (format, content, *, with_comments = false))]
 fn canonical_form(
@@ -713,8 +730,8 @@ fn canonical_digest(format: &str, content: &Bound<'_, PyAny>) -> PyResult<String
 }
 
 /// Ruby `Canon.format` parity: C14N for XML, the key-sorted YAML form,
-/// Ruby's sorted pretty JSON for JSON (distinct from JCS), the HTML
-/// canonical form.
+/// Ruby's sorted pretty JSON for JSON (distinct from JCS), the canonical
+/// TOML form, the HTML canonical form.
 #[pyfunction]
 #[pyo3(signature = (format, content))]
 fn ruby_canonical_form(format: &str, content: &Bound<'_, PyAny>) -> PyResult<String> {
@@ -845,7 +862,7 @@ fn apply_xml_match_options(
     Ok(())
 }
 
-/// The JSON/YAML `match` dict's `key_order` behavior, if given.
+/// The JSON/YAML/TOML `match` dict's `key_order` behavior, if given.
 fn key_order_match_option(match_options: &Bound<'_, PyDict>) -> PyResult<Option<KeyOrderBehavior>> {
     let mut key_order = None;
     for (key, value) in match_options.iter() {
@@ -1167,21 +1184,19 @@ fn comparison_setup(
     })
 }
 
-/// True when `first` and `second` are canonically equivalent under
-/// `profile` — a preset profile name or a `canon.ProfileDefinition` (the
-/// format's default profile when omitted) — with optional per-dimension
-/// `match` options merged over the profile (`XmlMatchOptions` dimensions
-/// for XML/HTML, `key_order` for JSON and YAML).
-#[pyfunction]
-#[pyo3(signature = (format, first, second, *, profile = None, r#match = None))]
-fn equivalent(
-    format: &str,
+/// True when `first` and `second` are canonically equivalent in `format`
+/// under `profile` — a preset profile name or a
+/// `canon.ProfileDefinition` (the format's default profile when omitted)
+/// — with optional per-dimension `match` options merged over the profile
+/// (`XmlMatchOptions` dimensions for XML/HTML, `key_order` for JSON,
+/// YAML and TOML).
+fn equivalent_for(
+    format: Format,
     first: &Bound<'_, PyAny>,
     second: &Bound<'_, PyAny>,
     profile: Option<&Bound<'_, PyAny>>,
     r#match: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<bool> {
-    let format = format_from(format)?;
     let first = content_text(first, "first")?;
     let second = content_text(second, "second")?;
     match comparison_setup(format, profile, r#match)? {
@@ -1201,22 +1216,18 @@ fn equivalent(
     }
 }
 
-/// The structured comparison of `first` and `second` under `profile` — a
-/// preset profile name or a `canon.ProfileDefinition` (the format's
-/// default profile when omitted) — with optional per-dimension `match`
-/// options merged over the profile (`XmlMatchOptions` dimensions for
-/// XML/HTML, `key_order` for JSON and YAML).
-#[pyfunction]
-#[pyo3(signature = (format, first, second, *, profile = None, r#match = None))]
-fn diff(
+/// The structured comparison of `first` and `second` in `format` under
+/// `profile` — a preset profile name or a `canon.ProfileDefinition` (the
+/// format's default profile when omitted) — with optional per-dimension
+/// `match` options merged over the profile.
+fn diff_for(
     py: Python<'_>,
-    format: &str,
+    format: Format,
     first: &Bound<'_, PyAny>,
     second: &Bound<'_, PyAny>,
     profile: Option<&Bound<'_, PyAny>>,
     r#match: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<ComparisonResult> {
-    let format = format_from(format)?;
     let first = content_text(first, "first")?;
     let second = content_text(second, "second")?;
     let result = match comparison_setup(format, profile, r#match)? {
@@ -1235,6 +1246,41 @@ fn diff(
         },
     };
     comparison_result(py, result)
+}
+
+/// True when `first` and `second` are canonically equivalent under
+/// `profile` — a preset profile name or a `canon.ProfileDefinition` (the
+/// format's default profile when omitted) — with optional per-dimension
+/// `match` options merged over the profile (`XmlMatchOptions` dimensions
+/// for XML/HTML, `key_order` for JSON, YAML and TOML).
+#[pyfunction]
+#[pyo3(signature = (format, first, second, *, profile = None, r#match = None))]
+fn equivalent(
+    format: &str,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: Option<&Bound<'_, PyAny>>,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<bool> {
+    equivalent_for(format_from(format)?, first, second, profile, r#match)
+}
+
+/// The structured comparison of `first` and `second` under `profile` — a
+/// preset profile name or a `canon.ProfileDefinition` (the format's
+/// default profile when omitted) — with optional per-dimension `match`
+/// options merged over the profile (`XmlMatchOptions` dimensions for
+/// XML/HTML, `key_order` for JSON, YAML and TOML).
+#[pyfunction]
+#[pyo3(signature = (format, first, second, *, profile = None, r#match = None))]
+fn diff(
+    py: Python<'_>,
+    format: &str,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: Option<&Bound<'_, PyAny>>,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<ComparisonResult> {
+    diff_for(py, format_from(format)?, first, second, profile, r#match)
 }
 
 /// Parses the semantic-diff keyword options into canon-rs
@@ -1285,7 +1331,7 @@ fn semantic_options(
 }
 
 /// The semantic tree diff of `first` and `second` in `format` (XML,
-/// JSON, YAML or HTML): signature and subtree-hash matching reporting
+/// JSON, YAML, TOML or HTML): signature and subtree-hash matching reporting
 /// INSERT / DELETE / UPDATE / MOVE operations and Ruby Canon's semantic
 /// DiffNodes.
 ///
@@ -1475,8 +1521,9 @@ fn semantic_equivalent(
 }
 
 /// Generate a patch document taking `a` to `b` in `format` (`"json"`,
-/// `"yaml"` or `"xml"`): RFC 6902 JSON Patch operations as compact JSON
-/// text for JSON and YAML, an RFC 5261 `<diff>` document for XML.
+/// `"yaml"`, `"toml"` or `"xml"`): RFC 6902 JSON Patch operations as
+/// compact JSON text for JSON, YAML and TOML, an RFC 5261 `<diff>`
+/// document for XML.
 #[pyfunction]
 #[pyo3(signature = (a, b, *, format = "json"))]
 fn patch(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>, format: &str) -> PyResult<String> {
@@ -1489,8 +1536,8 @@ fn patch(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>, format: &str) -> PyResult<S
 /// Apply a patch document to `doc` in `format` and return the patched
 /// document in the format's canonical form.
 ///
-/// `patch` is a JSON operations document for JSON/YAML, or an RFC 5261
-/// `<diff>` document for XML.
+/// `patch` is a JSON operations document for JSON/YAML/TOML, or an RFC
+/// 5261 `<diff>` document for XML.
 #[pyfunction]
 #[pyo3(signature = (doc, patch, *, format = "json"))]
 fn apply_patch(doc: &Bound<'_, PyAny>, patch: &Bound<'_, PyAny>, format: &str) -> PyResult<String> {
@@ -1499,8 +1546,9 @@ fn apply_patch(doc: &Bound<'_, PyAny>, patch: &Bound<'_, PyAny>, format: &str) -
     rs_patch::apply(&document, &operations, format_from(format)?).map_err(canon_err)
 }
 
-/// Apply an RFC 7396 JSON Merge Patch to `target` in `format` and
-/// return the canonical form of the patched document.
+/// Apply an RFC 7396 Merge Patch to `target` in `format` (JSON, YAML or
+/// TOML; a TOML merge patch is a TOML document) and return the canonical
+/// form of the patched document.
 #[pyfunction]
 #[pyo3(signature = (target, patch, *, format = "json"))]
 fn merge_patch(
@@ -1514,8 +1562,9 @@ fn merge_patch(
 }
 
 /// Generate the RFC 7396 merge patch taking `source` to `target` in
-/// `format`, as compact JSON text. Refuses a target carrying a `null`
-/// member (RFC 7396 cannot represent it: `null` is the delete operator).
+/// `format` (JSON, YAML or TOML), as compact JSON text. Refuses a target
+/// carrying a `null` member (RFC 7396 cannot represent it: `null` is the
+/// delete operator).
 #[pyfunction]
 #[pyo3(signature = (source, target, *, format = "json"))]
 fn merge_generate(
@@ -1530,30 +1579,49 @@ fn merge_generate(
         .map_err(canon_err)
 }
 
-/// Structurally merge `base`, `ours` and `theirs` in `format` (`"json"`
-/// or `"yaml"`; XML and HTML are refused).
+/// Structurally merge `base`, `ours` and `theirs` in `format` (`"json"`,
+/// `"yaml"`, `"toml"`, `"xml"`, `"html"`, `"html4"` or `"html5"`;
+/// `"string"` is refused).
 ///
 /// Returns a dict: `merged` (the merged document in the format's
 /// canonical form), `clean` (True when there are no conflicts), and
 /// `conflicts` (a list of dicts with `path`, `reason`, `base`, `ours`,
 /// `theirs`; absent values are None; `reason` is one of `"value"`,
-/// `"add_add"`, `"modify_delete"`, `"sequence_overlap"`). On a
+/// `"add_add"`, `"modify_delete"` or `"sequence_overlap"`). On a
 /// conflicted merge the best-effort document keeps `ours` at each
 /// conflict and applies every non-conflicting `theirs` change.
+///
+/// XML and HTML merge over the element tree with `xml:id` (XML) / `id`
+/// (HTML) identity alignment; `identity_attribute` selects another
+/// identity attribute (bare local name, `prefix:name` or Clark
+/// `{urn:...}name`) and `""` disables identity alignment. Paths are
+/// selector paths (`doc/item[2]/@status`, `doc/item[2]/text()[1]`).
+/// `identity_attribute` is ignored by the JSON/YAML/TOML data-model
+/// merge.
 #[pyfunction]
-#[pyo3(signature = (base, ours, theirs, *, format = "json"))]
+#[pyo3(signature = (base, ours, theirs, *, format = "json", identity_attribute = None))]
 fn merge<'py>(
     py: Python<'py>,
     base: &Bound<'_, PyAny>,
     ours: &Bound<'_, PyAny>,
     theirs: &Bound<'_, PyAny>,
     format: &str,
+    identity_attribute: Option<&str>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let base_text = content_text(base, "base")?;
     let ours_text = content_text(ours, "ours")?;
     let theirs_text = content_text(theirs, "theirs")?;
-    let result =
-        rs_merge(format_from(format)?, &base_text, &ours_text, &theirs_text).map_err(canon_err)?;
+    let options = RsMergeOptions {
+        identity_attribute: identity_attribute.map(str::to_owned),
+    };
+    let result = rs_merge_with_options(
+        format_from(format)?,
+        &base_text,
+        &ours_text,
+        &theirs_text,
+        &options,
+    )
+    .map_err(canon_err)?;
     merge_result(py, &result)
 }
 
@@ -1700,8 +1768,8 @@ fn with_open_file<'py>(
 /// `DEFAULT_CHUNK_SIZE`, 64 KiB — the Ruby
 /// `Canon::Digest::DEFAULT_CHUNK_SIZE`).
 ///
-/// The digest equals `canonical_digest(format, whole)` for XML, YAML and
-/// HTML; for JSON it is the JCS digest (the streaming JSON writer emits
+/// The digest equals `canonical_digest(format, whole)` for XML, YAML,
+/// TOML and HTML; for JSON it is the JCS digest (the streaming JSON writer emits
 /// RFC 8785 JCS, as `canonical_form("json", ...)` does). Reader failures
 /// surface the exception `read()` raised; canon-rs refusals (malformed
 /// input, unsupported format, relative namespace URI, duplicate JSON key,
@@ -1964,6 +2032,370 @@ fn rdfc_diff<'py>(
     Ok(dict)
 }
 
+// -- Exclusive C14N and node-set subset C14N (moxml/canon-py#17) -----------
+
+/// The InclusiveNamespaces PrefixList: a sequence of strings (`None`
+/// selects the empty list). A bare string is refused so `"ab"` is not
+/// silently split into two prefixes.
+fn inclusive_ns_prefixes_from(prefixes: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<String>> {
+    let Some(prefixes) = prefixes else {
+        return Ok(Vec::new());
+    };
+    if prefixes.is_none() {
+        return Ok(Vec::new());
+    }
+    if prefixes.cast::<PyString>().is_ok() {
+        return Err(PyTypeError::new_err(
+            "inclusive_ns_prefixes must be a sequence of strings (e.g. ['#default', 'ds']), not a single string",
+        ));
+    }
+    prefixes
+        .extract::<Vec<String>>()
+        .map_err(|_| PyTypeError::new_err("inclusive_ns_prefixes must be a sequence of strings"))
+}
+
+/// W3C Exclusive XML Canonicalization (REC xml-exc-c14n) of `xml`, whole
+/// document or an XPath-selected subset.
+///
+/// `with_comments` retains comment nodes; `inclusive_ns_prefixes` is the
+/// InclusiveNamespaces PrefixList (`"#default"` for the default
+/// namespace, otherwise bare prefixes; a trailing `:` is spelling);
+/// `xpath` is the C14N node-set selection expression (None canonicalizes
+/// the whole document). `xml` and `xpath` are `str` or UTF-8 `bytes`.
+#[pyfunction]
+#[pyo3(signature = (xml, *, with_comments = false, inclusive_ns_prefixes = None, xpath = None))]
+fn xml_excl_c14n(
+    xml: &Bound<'_, PyAny>,
+    with_comments: bool,
+    inclusive_ns_prefixes: Option<&Bound<'_, PyAny>>,
+    xpath: Option<&Bound<'_, PyAny>>,
+) -> PyResult<String> {
+    let text = content_text(xml, "xml")?;
+    let options = ExclusiveC14nOptions {
+        with_comments,
+        inclusive_ns_prefixes: inclusive_ns_prefixes_from(inclusive_ns_prefixes)?,
+        xpath: xpath
+            .map(|value| content_text(value, "xpath"))
+            .transpose()?,
+    };
+    rs_canonicalize_exclusive_with(&text, &options).map_err(canon_err)
+}
+
+/// Canonical XML 1.1 node-set (subset) canonicalization of `xml`,
+/// selected by the XPath expression `xpath`; `with_comments` retains
+/// comment nodes. `xml` and `xpath` are `str` or UTF-8 `bytes`.
+#[pyfunction]
+#[pyo3(signature = (xml, xpath, *, with_comments = false))]
+fn xml_c14n_subset(
+    xml: &Bound<'_, PyAny>,
+    xpath: &Bound<'_, PyAny>,
+    with_comments: bool,
+) -> PyResult<String> {
+    let text = content_text(xml, "xml")?;
+    let selection = content_text(xpath, "xpath")?;
+    rs_canonicalize_subset(&text, &selection, with_comments).map_err(canon_err)
+}
+
+// -- YAML multi-document streams and JSON Lines (moxml/canon-py#19) --------
+
+/// The canonical form of a YAML multi-document stream: every
+/// `---`-separated document canonicalized and concatenated. A
+/// document-less stream is `""`; a one-document stream is byte-identical
+/// to `canonical_form("yaml", input)`.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn yaml_multidoc_canonical_form(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(input, "input")?;
+    rs_yaml_multidoc_canonical_form(&text).map_err(canon_err)
+}
+
+/// Lowercase SHA-256 hex digest of the canonical YAML multi-document
+/// stream bytes.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn yaml_multidoc_canonical_digest(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(input, "input")?;
+    rs_yaml_multidoc_canonical_digest(&text).map_err(canon_err)
+}
+
+/// Per-document lowercase SHA-256 hex digests of a YAML multi-document
+/// stream, in stream order.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn yaml_multidoc_digests(input: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let text = content_text(input, "input")?;
+    rs_yaml_multidoc_digests(&text).map_err(canon_err)
+}
+
+/// Document-count-aware YAML multi-document stream equivalence: the same
+/// number of documents and the same canonical form per document.
+#[pyfunction]
+#[pyo3(signature = (first, second))]
+fn yaml_multidoc_equivalent(first: &Bound<'_, PyAny>, second: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    rs_yaml_multidoc_equivalent(&first, &second).map_err(canon_err)
+}
+
+/// The canonical JSON Lines form: one RFC 8785 JCS canonical JSON record
+/// per line, each terminated with `\n`. `sorted` selects the sorted-set
+/// dataset mode (canonical records sorted bytewise, a sorted multiset);
+/// `False` is order-sensitive.
+#[pyfunction]
+#[pyo3(signature = (input, *, sorted = false))]
+fn jsonl_canonical_form(input: &Bound<'_, PyAny>, sorted: bool) -> PyResult<String> {
+    let text = content_text(input, "input")?;
+    let options = RsJsonlOptions { sorted };
+    rs_jsonl_canonical_form_with(&text, &options).map_err(canon_err)
+}
+
+/// Lowercase SHA-256 hex digest of the canonical JSON Lines stream
+/// (canonical records joined by `\n` without the final terminator, so a
+/// one-record stream matches `canonical_digest("json", record)`).
+#[pyfunction]
+#[pyo3(signature = (input, *, sorted = false))]
+fn jsonl_canonical_digest(input: &Bound<'_, PyAny>, sorted: bool) -> PyResult<String> {
+    let text = content_text(input, "input")?;
+    let options = RsJsonlOptions { sorted };
+    rs_jsonl_canonical_digest_with(&text, &options).map_err(canon_err)
+}
+
+/// Per-record lowercase SHA-256 hex digests of the canonical JSON Lines
+/// records (sorted order in sorted-set mode).
+#[pyfunction]
+#[pyo3(signature = (input, *, sorted = false))]
+fn jsonl_digests(input: &Bound<'_, PyAny>, sorted: bool) -> PyResult<Vec<String>> {
+    let text = content_text(input, "input")?;
+    let options = RsJsonlOptions { sorted };
+    rs_jsonl_digests_with(&text, &options).map_err(canon_err)
+}
+
+/// JSON Lines equivalence: the same canonical records, order-sensitive
+/// by default; as a sorted multiset when `sorted` is true.
+#[pyfunction]
+#[pyo3(signature = (first, second, *, sorted = false))]
+fn jsonl_equivalent(
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    sorted: bool,
+) -> PyResult<bool> {
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    let options = RsJsonlOptions { sorted };
+    rs_jsonl_equivalent_with(&first, &second, &options).map_err(canon_err)
+}
+
+// -- TOML (moxml/canon-py#20) ----------------------------------------------
+
+/// The canonical TOML form of `content`: sorted table keys, canonical
+/// `[table]` / `[[array-of-tables]]` sections, canonical strings,
+/// numbers and date-times, one blank line between sections and one
+/// trailing newline.
+#[pyfunction]
+#[pyo3(signature = (content))]
+fn toml_canonical_form(content: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(content, "content")?;
+    rs_toml_canonical_form(&text).map_err(canon_err)
+}
+
+/// Lowercase SHA-256 hex digest of the canonical TOML form.
+#[pyfunction]
+#[pyo3(signature = (content))]
+fn toml_canonical_digest(content: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(content, "content")?;
+    rs_toml_canonical_digest(&text).map_err(canon_err)
+}
+
+/// True when two TOML documents share one canonical form (data-model
+/// equivalence across surface forms). Accepts the same optional
+/// `profile` and `match` (`key_order`) options as `canon.equivalent`.
+#[pyfunction]
+#[pyo3(signature = (first, second, *, profile = None, r#match = None))]
+fn toml_equivalent(
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: Option<&Bound<'_, PyAny>>,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<bool> {
+    equivalent_for(Format::Toml, first, second, profile, r#match)
+}
+
+/// Structured data-model diff of two TOML documents. Returns a
+/// `ComparisonResult`; accepts the same optional `profile` and `match`
+/// (`key_order`) options as `canon.diff`.
+#[pyfunction]
+#[pyo3(signature = (first, second, *, profile = None, r#match = None))]
+fn toml_diff(
+    py: Python<'_>,
+    first: &Bound<'_, PyAny>,
+    second: &Bound<'_, PyAny>,
+    profile: Option<&Bound<'_, PyAny>>,
+    r#match: Option<&Bound<'_, PyDict>>,
+) -> PyResult<ComparisonResult> {
+    diff_for(py, Format::Toml, first, second, profile, r#match)
+}
+
+// -- JSON-LD 1.1 expansion to RDF (moxml/canon-py#21) ----------------------
+
+/// The canonical N-Quads form of the RDF dataset a JSON-LD document
+/// expands to (W3C JSON-LD 1.1 toRdf followed by RDFC-1.0). Remote
+/// contexts are refused: canon never performs network access.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn jsonld_canonical_rdf(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(input, "input")?;
+    rs_jsonld_canonical_rdf(&text).map_err(canon_err)
+}
+
+/// Lowercase SHA-256 hex digest of the canonical N-Quads form of a
+/// JSON-LD document's RDF dataset.
+#[pyfunction]
+#[pyo3(signature = (input))]
+fn jsonld_canonical_digest(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(input, "input")?;
+    rs_jsonld_canonical_digest(&text).map_err(canon_err)
+}
+
+/// True when two JSON-LD documents describe the same RDF dataset
+/// (identical RDFC-1.0 canonical N-Quads forms; blank node labels are
+/// renamed, every other term must match).
+#[pyfunction]
+#[pyo3(signature = (first, second))]
+fn jsonld_equivalent(first: &Bound<'_, PyAny>, second: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let first = content_text(first, "first")?;
+    let second = content_text(second, "second")?;
+    rs_jsonld_equivalent(&first, &second).map_err(canon_err)
+}
+
+// -- agent payload helpers (moxml/canon-py#22) ------------------------------
+//
+// The Python surface exposes `canon.agent_payload`, mirroring the
+// `canon-rs` `agent_payload` module and the Ruby
+// `Canon::AgentPayload` namespace, and also exports the helpers flat at
+// the package root under their exact canon-rs names (`jcs_preimage`,
+// `digest`, `cbor_canonical_form`, `cbor_digest`, `jws_signing_input`,
+// `jws_signing_input_bytes`, `jwk_thumbprint_preimage`,
+// `jwk_thumbprint`, `base64url`).
+
+/// The strict RFC 8785 JCS canonical preimage of an agent payload.
+#[pyfunction]
+#[pyo3(name = "jcs_preimage", signature = (payload))]
+fn agent_payload_jcs_preimage(payload: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(payload, "payload")?;
+    rs_agent_payload::jcs_preimage(&text).map_err(canon_err)
+}
+
+/// The strict RFC 8785 JCS canonical preimage of a UTF-8 JSON byte
+/// slice (`bytes` or `bytearray`); invalid UTF-8 is refused.
+#[pyfunction]
+#[pyo3(name = "jcs_preimage_bytes", signature = (payload))]
+fn agent_payload_jcs_preimage_bytes(payload: &Bound<'_, PyAny>) -> PyResult<String> {
+    let bytes = binary_input(payload, "payload")?;
+    rs_agent_payload::jcs_preimage_bytes(&bytes).map_err(canon_err)
+}
+
+/// Lowercase SHA-256 hex digest of the JCS preimage of `payload`.
+#[pyfunction]
+#[pyo3(name = "digest", signature = (payload))]
+fn agent_payload_digest(payload: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(payload, "payload")?;
+    rs_agent_payload::digest(&text).map_err(canon_err)
+}
+
+/// The RFC 8949 Section 4.2.1 deterministic encoding of a CBOR claim
+/// (`bytes` or `bytearray`).
+#[pyfunction]
+#[pyo3(name = "cbor_canonical_form", signature = (input))]
+fn agent_payload_cbor_canonical_form<'py>(
+    py: Python<'py>,
+    input: &Bound<'_, PyAny>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = binary_input(input, "input")?;
+    let canonical = rs_agent_payload::cbor_canonical_form(&bytes).map_err(canon_err)?;
+    Ok(PyBytes::new(py, &canonical))
+}
+
+/// Lowercase SHA-256 hex digest of the deterministic CBOR encoding of a
+/// CBOR claim.
+#[pyfunction]
+#[pyo3(name = "cbor_digest", signature = (input))]
+fn agent_payload_cbor_digest(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let bytes = binary_input(input, "input")?;
+    rs_agent_payload::cbor_digest(&bytes).map_err(canon_err)
+}
+
+/// The RFC 7515 Section 5.1 JWS signing input over a JSON header and a
+/// JSON payload:
+/// `BASE64URL(UTF8(JCS(header))) || '.' || BASE64URL(UTF8(JCS(payload)))`.
+/// The header must be a JSON object.
+#[pyfunction]
+#[pyo3(name = "jws_signing_input", signature = (header, payload))]
+fn agent_payload_jws_signing_input(
+    header: &Bound<'_, PyAny>,
+    payload: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    let header = content_text(header, "header")?;
+    let payload = content_text(payload, "payload")?;
+    rs_agent_payload::jws_signing_input(&header, &payload).map_err(canon_err)
+}
+
+/// The RFC 7515 Section 5.1 JWS signing input over a JSON header and
+/// raw payload octets: `BASE64URL(UTF8(JCS(header))) || '.' ||
+/// BASE64URL(payload)`. `payload` is `bytes` or `bytearray`.
+#[pyfunction]
+#[pyo3(name = "jws_signing_input_bytes", signature = (header, payload))]
+fn agent_payload_jws_signing_input_bytes(
+    header: &Bound<'_, PyAny>,
+    payload: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    let header = content_text(header, "header")?;
+    let payload = binary_input(payload, "payload")?;
+    rs_agent_payload::jws_signing_input_bytes(&header, &payload).map_err(canon_err)
+}
+
+/// The RFC 7638 Section 3 step-1 canonical JSON preimage of a JWK
+/// thumbprint: the JCS object holding only the required members for the
+/// key's `kty`.
+#[pyfunction]
+#[pyo3(name = "jwk_thumbprint_preimage", signature = (jwk))]
+fn agent_payload_jwk_thumbprint_preimage(jwk: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(jwk, "jwk")?;
+    rs_agent_payload::jwk_thumbprint_preimage(&text).map_err(canon_err)
+}
+
+/// The RFC 7638 SHA-256 JWK thumbprint: the unpadded base64url digest
+/// of the thumbprint preimage.
+#[pyfunction]
+#[pyo3(name = "jwk_thumbprint", signature = (jwk))]
+fn agent_payload_jwk_thumbprint(jwk: &Bound<'_, PyAny>) -> PyResult<String> {
+    let text = content_text(jwk, "jwk")?;
+    rs_agent_payload::jwk_thumbprint(&text).map_err(canon_err)
+}
+
+/// RFC 7515 Section 2 base64url without padding of `input` (`bytes` or
+/// `bytearray`).
+#[pyfunction]
+#[pyo3(name = "base64url", signature = (input))]
+fn agent_payload_base64url(input: &Bound<'_, PyAny>) -> PyResult<String> {
+    let bytes = binary_input(input, "input")?;
+    Ok(rs_agent_payload::base64url(&bytes))
+}
+
+/// Registers the `agent_payload` submodule functions.
+fn register_agent_payload(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(agent_payload_jcs_preimage, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jcs_preimage_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_cbor_canonical_form, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_cbor_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jws_signing_input, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jws_signing_input_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jwk_thumbprint_preimage, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jwk_thumbprint, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_base64url, m)?)?;
+    Ok(())
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Difference>()?;
@@ -2001,5 +2433,41 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(digest_file, m)?)?;
     m.add_function(wrap_pyfunction!(canonicalize_io, m)?)?;
     m.add_function(wrap_pyfunction!(canonicalize_file, m)?)?;
+    m.add_function(wrap_pyfunction!(xml_excl_c14n, m)?)?;
+    m.add_function(wrap_pyfunction!(xml_c14n_subset, m)?)?;
+    m.add_function(wrap_pyfunction!(yaml_multidoc_canonical_form, m)?)?;
+    m.add_function(wrap_pyfunction!(yaml_multidoc_canonical_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(yaml_multidoc_digests, m)?)?;
+    m.add_function(wrap_pyfunction!(yaml_multidoc_equivalent, m)?)?;
+    m.add_function(wrap_pyfunction!(jsonl_canonical_form, m)?)?;
+    m.add_function(wrap_pyfunction!(jsonl_canonical_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(jsonl_digests, m)?)?;
+    m.add_function(wrap_pyfunction!(jsonl_equivalent, m)?)?;
+    m.add_function(wrap_pyfunction!(toml_canonical_form, m)?)?;
+    m.add_function(wrap_pyfunction!(toml_canonical_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(toml_equivalent, m)?)?;
+    m.add_function(wrap_pyfunction!(toml_diff, m)?)?;
+    m.add_function(wrap_pyfunction!(jsonld_canonical_rdf, m)?)?;
+    m.add_function(wrap_pyfunction!(jsonld_canonical_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(jsonld_equivalent, m)?)?;
+    // The agent payload helpers are also flat top-level exports under
+    // their canon-rs names; `cbor_canonical_form` is already the same
+    // binding above.
+    m.add_function(wrap_pyfunction!(agent_payload_jcs_preimage, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jcs_preimage_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_cbor_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jws_signing_input, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jws_signing_input_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jwk_thumbprint_preimage, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_jwk_thumbprint, m)?)?;
+    m.add_function(wrap_pyfunction!(agent_payload_base64url, m)?)?;
+    let agent_payload = PyModule::new(m.py(), "agent_payload")?;
+    register_agent_payload(&agent_payload)?;
+    m.add_submodule(&agent_payload)?;
+    m.py()
+        .import("sys")?
+        .getattr("modules")?
+        .set_item("canon.agent_payload", &agent_payload)?;
     Ok(())
 }

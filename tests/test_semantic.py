@@ -538,9 +538,16 @@ def test_semantic_diff_refuses_string_and_unsupported_profiles():
     with pytest.raises(ValueError, match="unknown profile"):
         canon.semantic_diff("xml", "<r/>", "<r/>", profile="bogus")
     with pytest.raises(ValueError, match="Unsupported format"):
-        canon.semantic_diff("toml", "a", "a")
+        canon.semantic_diff("bogus", "a", "a")
     with pytest.raises(ValueError, match="unsupported match profile"):
         canon.semantic_equivalent("yaml", "a: 1\n", "a: 1\n", profile="rendered")
+
+
+def test_semantic_diff_accepts_toml():
+    result = canon.semantic_diff("toml", "a = 1\nb = 2\n", "a = 1\nb = 3\n")
+    assert result.equivalent is False
+    assert result.format == "toml"
+    assert canon.semantic_equivalent("toml", "b = 2\na = 1\n", "a = 1\nb = 2\n") is True
 
 
 def test_semantic_diff_argument_validation():

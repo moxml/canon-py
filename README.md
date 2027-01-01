@@ -1,14 +1,18 @@
 # canon-py
 
 The Python runtime of [canon](https://github.com/moxml/canon) — canonical
-forms, canonical SHA-256 digests (in-memory and streaming), canonical
-equivalence comparison with structured differences, the semantic tree
-diff (signature-based matching producing INSERT / DELETE / UPDATE / MOVE
-operations), the standard patch formats (RFC 6902 JSON Patch, RFC 7396
-JSON Merge Patch, RFC 5261 XML Patch) and the structural three-way merge
-for XML, JSON, YAML and HTML, deterministic CBOR (RFC 8949 Section
-4.2.1) and RDF Dataset Canonicalization 1.0 (RDFC-1.0 for N-Quads),
-bound through **PyO3**.
+forms (Inclusive C14N 1.1, Exclusive C14N and XPath subset C14N for XML,
+RFC 8785 JCS for JSON, YAML, canonical TOML and HTML), canonical SHA-256
+digests (in-memory and streaming), canonical equivalence comparison with
+structured differences, the semantic tree diff (signature-based matching
+producing INSERT / DELETE / UPDATE / MOVE operations), the standard patch
+formats (RFC 6902 JSON Patch, RFC 7396 JSON Merge Patch, RFC 5261 XML
+Patch) and the structural three-way merge for JSON, YAML, TOML, XML and
+HTML, deterministic CBOR (RFC 8949 Section 4.2.1), RDF Dataset
+Canonicalization 1.0 (RDFC-1.0 for N-Quads), JSON-LD 1.1 expansion to
+RDF, YAML multi-document streams, JSON Lines and the agent payload
+signing-preimage helpers (JCS preimage, deterministic CBOR, RFC 7515 JWS
+signing input, RFC 7638 JWK thumbprint), bound through **PyO3**.
 
 The runtime is a binding over [canon-rs](https://github.com/moxml/canon-rs)
 (the one Rust implementation of the contract, itself pinned byte for byte
@@ -118,18 +122,21 @@ canon.semantic_diff(
     "xml", "<root><a>1</a></root>", "<root><b>1</b></root>", rename_detection=True
 )
 
-# Standard patch formats: RFC 6902 JSON Patch (JSON/YAML) and RFC 5261
-# XML Patch. JSON/YAML operations are compact JSON Patch text.
+# Standard patch formats: RFC 6902 JSON Patch (JSON, YAML and TOML) and
+# RFC 5261 XML Patch. JSON/YAML/TOML operations are compact JSON Patch
+# text; a TOML date-time or null value cannot ride a JSON operation and
+# is refused.
 ops = canon.patch('{"a":1,"b":2}', '{"a":1,"b":3}')   # [{"op":"replace","path":"/b","value":3}]
 canon.apply_patch('{"a":1,"b":2}', ops)               # canonical form of the patched document
 diff = canon.patch("<doc><a>1</a></doc>", "<doc><a>2</a></doc>", format="xml")
 canon.apply_patch("<doc><a>1</a></doc>", diff, format="xml")
 
-# RFC 7396 JSON Merge Patch
+# RFC 7396 JSON Merge Patch (JSON, YAML and TOML; a TOML merge patch is
+# a TOML document)
 canon.merge_patch('{"a":1,"b":2}', '{"b":null}')      # {\n  "a": 1\n}
 canon.merge_generate('{"a":1,"b":2}', '{"a":1,"c":3}')  # {"b":null,"a":1,"c":3}
 
-# Structural three-way merge (JSON and YAML)
+# Structural three-way merge (JSON, YAML, TOML, XML and HTML)
 result = canon.merge(
     '{"a":1,"b":{"c":2,"d":3}}',
     '{"a":1,"b":{"c":9,"d":3}}',
@@ -140,6 +147,28 @@ result["clean"]                     # True
 result["merged"]                    # {"a":1,"b":{"c":9,"d":4}}  (canonical form)
 result["conflicts"]                 # [] when clean; entries carry path/reason/base/ours/theirs
 
+# XML/HTML merge aligns elements by xml:id (XML) or id (HTML); pass
+# identity_attribute to select another key or "" to disable alignment.
+merged = canon.merge(
+    '<doc><item xml:id="a">1</item><item xml:id="b">2</item></doc>',
+    '<doc><item xml:id="b">2</item><item xml:id="a">1</item></doc>',
+    '<doc><item xml:id="a">10</item><item xml:id="b">2</item></doc>',
+    format="xml",
+)
+merged["clean"]                     # True (the move and edit compose)
+conflict = canon.merge("<doc><a x='1'/></doc>", "<doc><a x='2'/></doc>",
+                       "<doc><a x='3'/></doc>", format="xml")
+conflict["conflicts"]               # [{'path': 'doc/a/@x', 'reason': 'value', ...}]
+
+# TOML 1.1 canonical form, digest, equivalence and diff
+canon.toml_canonical_form('b = 2\na = 1\n')            # a = 1\nb = 2\n
+canon.toml_canonical_digest('b = 2\na = 1\n')
+canon.toml_equivalent("a = {b = 1}\n", "[a]\nb = 1\n")  # True
+canon.toml_diff("a = 1\n", "a = 1.0\n").differences     # [Difference(path='a', code='unequal_types', ...)]
+canon.patch("a = 1\n", "a = 2\n", format="toml")        # [{"op":"replace","path":"/a","value":2}]
+canon.merge("a = 1\n[t]\nx = 'base'\n", "a = 2\n[t]\nx = 'base'\n",
+            "a = 1\n[t]\nx = 'theirs'\n", format="toml")  # clean merge
+
 # Deterministic CBOR (RFC 8949 Section 4.2.1): canonical bytes, digest,
 # equivalence and structured differences
 canon.cbor_canonical_form(bytes.fromhex("a2616202616101"))   # b'\xa2aa\x01ab\x02'
@@ -148,6 +177,20 @@ canon.cbor_equivalent(bytes.fromhex("f90000"), bytes.fromhex("f98000"))  # False
 canon.cbor_diff(bytes.fromhex("a26161820102616203"), bytes.fromhex("a26161830104056163f5"))
 # {"equivalent": False, "differences": [{"path": "/a/1", "kind": "value_mismatch", ...}, ...]}
 
+# W3C Exclusive XML Canonicalization (whole document or XPath subset)
+canon.xml_excl_c14n('<a:r xmlns:a="urn:a" xmlns="urn:d"><a:c/></a:r>')
+# <a:r xmlns:a="urn:a"><a:c></a:c></a:r>
+canon.xml_excl_c14n('<r xmlns:a="urn:a" xmlns:b="urn:b"><x/></r>',
+                    inclusive_ns_prefixes=["a"])       # <r xmlns:a="urn:a"><x></x></r>
+canon.xml_excl_c14n('<root xmlns:x="urn:x"><a/><x:b><x:c/></x:b></root>',
+                    xpath='<XPath xmlns:x="urn:x">(//. | //@* | //namespace::*)[ancestor-or-self::x:b]</XPath>')
+# <x:b xmlns:x="urn:x"><x:c></x:c></x:b>
+
+# Canonical XML 1.1 node-set (subset) canonicalization
+canon.xml_c14n_subset("<root><a>1</a><b>2</b></root>", "/root/b")  # <b>2</b>
+canon.xml_c14n_subset("<root><a>1</a><b>2</b><c>3</c></root>", "//a | //c")
+# <a>1</a><c>3</c>
+
 # RDF Dataset Canonicalization 1.0 (RDFC-1.0 for N-Quads)
 nquads = "<http://example.com/#p> <http://example.com/#q> _:e0 .\n"
 canon.rdfc_canonicalize(nquads)                       # <http://example.com/#p> <http://example.com/#q> _:c14n0 .\n
@@ -155,15 +198,49 @@ canon.rdfc_canonical_digest(nquads)                   # lowercase SHA-256 hex of
 canon.rdfc_equivalent(nquads, nquads.replace("_:e0", "_:zz9"))  # True
 canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
 # {"equivalent": False, "differences": [{"graph": "", "kind": "missing_quad", "statement": ...}, ...]}
+
+# JSON-LD 1.1 expansion to RDF, canonicalized under RDFC-1.0 (remote
+# contexts are refused: no network access)
+doc = '{"@context":{"name":"http://example.org/name"},"@id":"http://example.org/a","name":"Alice"}'
+canon.jsonld_canonical_rdf(doc)     # <http://example.org/a> <http://example.org/name> "Alice" .\n
+canon.jsonld_canonical_digest(doc)  # lowercase SHA-256 hex of the canonical N-Quads
+canon.jsonld_equivalent(doc, doc.replace("Alice", "Alan"))  # False
+
+# YAML multi-document streams and JSON Lines
+canon.yaml_multidoc_canonical_form("a: 1\n---\nb: 2\n")   # ---\na: 1\n---\nb: 2\n
+canon.yaml_multidoc_canonical_digest("a: 1\n---\nb: 2\n")
+canon.yaml_multidoc_digests("a: 1\n---\nb: 2\n")          # per-document digests
+canon.yaml_multidoc_equivalent("a: 1\n---\nb: 2\n", "b: 2\n---\na: 1\n")  # False (order matters)
+canon.jsonl_canonical_form('{"b":2,"a":1}\n')             # {"a":1,"b":2}\n
+canon.jsonl_canonical_digest("3\n1\n2\n", sorted=True)    # sorted-set mode
+canon.jsonl_digests("1\n2\n")                             # per-record digests
+canon.jsonl_equivalent("1\n2\n", "2\n1\n")                # False (sorted=True -> True)
+
+# Agent payload signing preimages (RFC 8785 JCS, RFC 7638 JWK thumbprint,
+# RFC 7515 JWS signing input, deterministic CBOR claims). The helpers are
+# flat top-level exports and also live under canon.agent_payload.
+canon.jcs_preimage('{ "b": 2, "a": 1 }')          # {"a":1,"b":2}
+canon.digest('{ "b": 2, "a": 1 }')                # SHA-256 hex of the preimage
+jwk = '{"kty":"RSA","n":"0vx7ago...","e":"AQAB","kid":"2011-04-29"}'
+canon.jwk_thumbprint_preimage(jwk)                # {"e":"AQAB","kty":"RSA","n":"0vx7ago..."}
+canon.jwk_thumbprint(jwk)                         # unpadded base64url SHA-256 thumbprint
+canon.jws_signing_input(
+    '{"typ":"JOSE","alg":"ES256"}', '{"b":2,"a":1}'
+)                                                 # BASE64URL(JCS(header)).BASE64URL(JCS(payload))
+canon.jws_signing_input_bytes('{"alg":"ES256"}', b"raw payload octets")
+canon.agent_payload.cbor_canonical_form(bytes.fromhex("a2616202616101"))  # b'\xa2aa\x01ab\x02'
+canon.cbor_digest(claim_bytes)
+canon.base64url(b"foo")                           # Zm9v
 ```
 
 ## Surface
 
 - `canonical_form(format, content, *, with_comments=False)` — Inclusive
   C14N 1.1 for XML (comments dropped unless `with_comments`), RFC 8785 JCS
-  for JSON, the key-sorted YAML form, the HTML canonical form. `format` is
-  `"xml"`, `"json"`, `"yaml"`, `"html"`, `"html4"`, `"html5"` (or
-  `"string"`, comparison-only — refused here).
+  for JSON, the key-sorted YAML form, the canonical TOML form, the HTML
+  canonical form. `format` is `"xml"`, `"json"`, `"yaml"`, `"toml"`,
+  `"html"`, `"html4"`, `"html5"` (or `"string"`, comparison-only —
+  refused here).
 - `canonical_bytes(format, content)` — the canonical form as UTF-8 bytes.
 - `canonical_digest(format, content)` — lowercase SHA-256 hex of the
   canonical form (matches `Canon.digest_xml` / `Canon.digest_yaml`; for
@@ -172,8 +249,8 @@ canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
   streaming canonical digest: reads `file_like.read(chunk_size)` in a
   loop (or the document content given as `bytes`, `bytearray` or `str`)
   through the streaming state machine and returns the lowercase SHA-256
-  hex digest. Equal to `canonical_digest(format, whole)` for XML, YAML
-  and HTML; for JSON the streamed form is RFC 8785 JCS (the
+  hex digest. Equal to `canonical_digest(format, whole)` for XML, YAML,
+  HTML and TOML; for JSON the streamed form is RFC 8785 JCS (the
   `canonical_form("json", ...)` digest, as `canonical_digest` is).
 - `digest_file(path, format, *, chunk_size=DEFAULT_CHUNK_SIZE)` — the
   file-path wrapper for `digest_io` (`str` or `os.PathLike`).
@@ -200,7 +277,8 @@ canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
   (XML/HTML only), `spec_friendly`, `content_only`, `html4` / `html5`
   (HTML only) — or a `ProfileDefinition`. `match` carries per-dimension
   options merged over the profile (see "Per-dimension match options and
-  custom profiles" below).
+  custom profiles" below). TOML takes `default`, `strict`,
+  `spec_friendly` and `content_only`.
 - `diff(format, first, second, *, profile=None, match=None)` — a
   `ComparisonResult`: `format`, `profile`, `profile_definition`,
   `equivalent`, `differences`, `summary`, with `is_equivalent()`,
@@ -222,7 +300,8 @@ canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
   similarity_threshold=0.95, hash_matching=True, similarity_matching=True,
   propagation=True, match_by=None, rename_detection=False,
   rename_threshold=0.9, move_matching=False, max_node_count=100000,
-  match=None)` — the semantic tree diff of XML, JSON, YAML or HTML:
+  match=None)` — the semantic tree diff of XML, JSON, YAML, TOML or
+  HTML:
   a `SemanticDiffResult` (`format`, `profile`, `profile_definition`,
   `equivalent`, `summary`, `differences` as `SemanticDifference` objects,
   `operations` as dicts keyed by `type` — `insert`, `delete`, `update`,
@@ -253,25 +332,34 @@ canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
   options as `semantic_diff`; True when the documents are semantically
   equivalent.
 - `patch(a, b, *, format="json")` — generate a patch taking `a` to `b`:
-  RFC 6902 operations as compact JSON text for JSON and YAML, an RFC 5261
-  `<diff>` document for XML.
+  RFC 6902 operations as compact JSON text for JSON, YAML and TOML, an
+  RFC 5261 `<diff>` document for XML.
 - `apply_patch(doc, patch, *, format="json")` — apply an RFC 6902
-  operations document (JSON/YAML) or an RFC 5261 `<diff>` document (XML)
-  and return the patched document in the format's canonical form.
-- `merge_patch(target, patch, *, format="json")` — apply an RFC 7396 JSON
-  Merge Patch and return the canonical form of the patched document.
+  operations document (JSON/YAML/TOML) or an RFC 5261 `<diff>` document
+  (XML) and return the patched document in the format's canonical form.
+  A TOML date-time or null value cannot ride a JSON operation and is
+  refused.
+- `merge_patch(target, patch, *, format="json")` — apply an RFC 7396
+  Merge Patch and return the canonical form of the patched document
+  (JSON, YAML and TOML; a TOML merge patch is a TOML document).
 - `merge_generate(source, target, *, format="json")` — generate the RFC
   7396 merge patch taking `source` to `target`, as compact JSON text;
-  refuses a target carrying a `null` member.
-- `merge(base, ours, theirs, *, format="json")` — structural three-way
-  merge for JSON and YAML (XML and HTML are refused). Returns a dict:
-  `merged` (the merged document in canonical form), `clean` (True when
-  there are no conflicts) and `conflicts` — each a dict with `path`
-  (RFC 6901 pointer), `reason` (`"value"`, `"add_add"`,
-  `"modify_delete"` or `"sequence_overlap"`), `base`, `ours` and
-  `theirs`; absent values are `None`. On a conflicted merge the
-  best-effort `merged` document keeps `ours` at each conflict and applies
-  every non-conflicting `theirs` change.
+  refuses a target carrying a `null` member (JSON/YAML/TOML).
+- `merge(base, ours, theirs, *, format="json", identity_attribute=None)`
+  — structural three-way merge for JSON, YAML, TOML, XML, HTML, HTML4 and
+  HTML5 (`"string"` is refused). Returns a dict: `merged` (the merged
+  document in canonical form), `clean` (True when there are no conflicts)
+  and `conflicts` — each a dict with `path` (RFC 6901 pointer for the
+  tree formats, selector path such as `doc/item[2]/@status` for
+  XML/HTML), `reason` (`"value"`, `"add_add"`, `"modify_delete"` or
+  `"sequence_overlap"`), `base`, `ours` and `theirs` (strings for
+  XML/HTML attribute/text/element values); absent values are `None`. On
+  a conflicted merge the best-effort `merged` document keeps `ours` at
+  each conflict and applies every non-conflicting `theirs` change. XML
+  and HTML align elements by `xml:id` (XML) or `id` (HTML);
+  `identity_attribute` selects another identity attribute (bare local
+  name, `prefix:name` or Clark `{urn:...}name`) and `""` disables
+  identity alignment (ignored by the JSON/YAML/TOML merge).
 - `cbor_canonical_form(input)` — RFC 8949 Section 4.2.1 deterministic
   encoding of any well-formed CBOR document (definite or indefinite
   length, preferred or non-preferred serialization): shortest-form
@@ -303,17 +391,73 @@ canon.rdfc_diff("<urn:s> <urn:p> \"a\" .\n", "<urn:s> <urn:p> \"b\" .\n")
   canonical graph term), `kind` (`"missing_quad"` or `"extra_quad"`),
   `message` and `statement` (the canonical N-Quads statement without its
   trailing newline).
+- `xml_excl_c14n(xml, *, with_comments=False, inclusive_ns_prefixes=None,
+  xpath=None)` — W3C Exclusive XML Canonicalization (REC xml-exc-c14n),
+  whole document or an XPath-selected node-set. `inclusive_ns_prefixes`
+  is the InclusiveNamespaces PrefixList (`"#default"` for the default
+  namespace, otherwise bare prefixes; a trailing `:` is spelling); `xpath`
+  is the C14N node-set selection expression.
+- `xml_c14n_subset(xml, xpath, *, with_comments=False)` — Canonical XML
+  1.1 node-set (subset) canonicalization selected by `xpath`.
+- `yaml_multidoc_canonical_form(input)` / `yaml_multidoc_canonical_digest(
+  input)` / `yaml_multidoc_digests(input)` / `yaml_multidoc_equivalent(
+  first, second)` — YAML multi-document streams: every `---`-separated
+  document canonicalized with the single-document canonicalizer and
+  concatenated (`""` for a document-less stream; a bare `---` is one null
+  document); the digest is the SHA-256 of the canonical stream bytes, and
+  `digests` returns the per-document digests in stream order. Equivalence
+  is document-count aware.
+- `jsonl_canonical_form(input, *, sorted=False)` / `jsonl_canonical_digest(
+  input, *, sorted=False)` / `jsonl_digests(input, *, sorted=False)` /
+  `jsonl_equivalent(first, second, *, sorted=False)` — JSON Lines /
+  NDJSON: one RFC 8785 JCS canonical record per line ending `\n`; the
+  digest is SHA-256 of the canonical records joined by `\n` without the
+  final terminator (a one-record digest equals `canonical_digest("json",
+  record)`). `sorted=True` selects the sorted-set dataset mode (records
+  sorted bytewise, a sorted multiset); `False` is order-sensitive.
+- `toml_canonical_form(content)` / `toml_canonical_digest(content)` — the
+  canonical TOML 1.1 form and its lowercase SHA-256 hex digest.
+- `toml_equivalent(first, second, *, profile=None, match=None)` /
+  `toml_diff(first, second, *, profile=None, match=None)` — TOML
+  data-model equivalence and structured `ComparisonResult` diff; take the
+  same optional `profile` and `match` (`key_order`) options as
+  `canon.equivalent` / `canon.diff`.
+- `jsonld_canonical_rdf(input)` / `jsonld_canonical_digest(input)` /
+  `jsonld_equivalent(first, second)` — W3C JSON-LD 1.1 expansion to an
+  RDF dataset, canonicalized under RDFC-1.0 (canonical N-Quads, its
+  SHA-256 digest, and dataset equivalence). Remote contexts are refused:
+  canon never performs network access.
+- `agent_payload` — the signing-preimage namespace (mirroring canon-rs
+  `agent_payload` and Ruby `Canon::AgentPayload`): `jcs_preimage(payload)`
+  / `jcs_preimage_bytes(payload)` (strict RFC 8785 JCS preimage),
+  `digest(payload)` (SHA-256 hex of the preimage), `cbor_canonical_form(
+  input)` / `cbor_digest(input)` (deterministic CBOR claims),
+  `jws_signing_input(header, payload)` / `jws_signing_input_bytes(header,
+  payload)` (RFC 7515 Section 5.1 signing input; the header must be a
+  JSON object; `_bytes` takes raw payload octets),
+  `jwk_thumbprint_preimage(jwk)` / `jwk_thumbprint(jwk)` (RFC 7638
+  SHA-256 thumbprint and its canonical JSON preimage; required members
+  for `RSA`, `EC`, `OKP` and `oct`), and `base64url(input)` (RFC 7515
+  Section 2 without padding). Every helper is also a flat top-level
+  export under its canon-rs name (`canon.jcs_preimage`,
+  `canon.digest`, `canon.cbor_canonical_form`, `canon.cbor_digest`,
+  `canon.jws_signing_input`, `canon.jws_signing_input_bytes`,
+  `canon.jwk_thumbprint_preimage`, `canon.jwk_thumbprint`,
+  `canon.base64url`). JSON arguments accept `str` or UTF-8 `bytes`; byte
+  arguments accept `bytes` or `bytearray`.
 
 `content`, `first`, `second` and the patch/merge arguments accept `str`
-or UTF-8 `bytes` (CBOR inputs accept `bytes` or `bytearray`; RDFC
-inputs accept `str` or UTF-8 `bytes`). Every canon-rs refusal (malformed
-input, unsupported format, unknown profile, a failed patch operation, an
-unrepresentable merge patch, a profile the format rejects, malformed
-CBOR or duplicate map keys, malformed N-Quads, an RDFC work-budget
-exhaustion, a size limit, a reader returning text) is raised as
-`ValueError` (or `TypeError` for a wrong argument type / a text-mode
-reader). Streaming reader, writer and file-open failures surface the
-Python exception they raised (`OSError`, `FileNotFoundError`, ...).
+or UTF-8 `bytes` (CBOR and `agent_payload` byte inputs accept `bytes` or
+`bytearray`; RDFC and JSON-LD inputs accept `str` or UTF-8 `bytes`).
+Every canon-rs refusal (malformed XML/JSON/YAML/TOML/JSON-LD input,
+unsupported format, unknown profile, a failed patch operation, an
+unrepresentable patch or merge patch, a profile the format rejects,
+malformed CBOR or duplicate map keys, malformed N-Quads, an RDFC
+work-budget exhaustion, a JSON Lines line error, a size limit, a reader
+returning text) is raised as `ValueError` (or `TypeError` for a wrong
+argument type / a text-mode reader). Streaming reader, writer and
+file-open failures surface the Python exception they raised (`OSError`,
+`FileNotFoundError`, ...).
 
 The wheel ships `py.typed` and `_native.pyi` type stubs for the compiled
 module, so type checkers see the full API.
@@ -325,7 +469,8 @@ surface: a preset `profile` name or a `canon.ProfileDefinition`, plus a
 `match` mapping of per-dimension options merged over the resolved profile
 (Ruby Canon's `match:` hash; explicit `match` entries win over the
 profile, which wins over the format defaults). The option names mirror
-canon-rs `XmlMatchOptions` and `JsonMatchOptions` / `YamlMatchOptions`:
+canon-rs `XmlMatchOptions`, `JsonMatchOptions` / `YamlMatchOptions` and
+`TomlMatchOptions`:
 
 - XML and HTML: `text_content` (`strict` / `normalize`), `attribute_values`
   (`strict` / `normalize`), `attribute_order` (`strict` / `ignore`),
@@ -334,7 +479,7 @@ canon-rs `XmlMatchOptions` and `JsonMatchOptions` / `YamlMatchOptions`:
   `canonicalize_first` (bool). An override starts from the format's
   profile defaults — HTML's default profile normalizes text and ignores
   element position and comments, XML's default profile does not.
-- JSON and YAML: `key_order` (`strict` / `ignore`).
+- JSON, YAML and TOML: `key_order` (`strict` / `ignore`).
 - `string`: no match options (refused).
 
 `ProfileDefinition(name, *, format="xml", match=None)` names a custom
@@ -359,8 +504,9 @@ every profile, structured diffs, and the HTML canonical forms and
 equivalence rows. `tests/test_diff_options.py` pins the per-dimension
 diff options and custom profile definitions: every canon-rs
 `XmlMatchOptions` dimension on XML/HTML (over the format's own profile
-defaults), `key_order` on JSON/YAML, the merge precedence over the preset
-profiles, `diff`/`equivalent` agreement and symmetry, and the refusals.
+defaults), `key_order` on JSON/YAML/TOML, the merge precedence over the
+preset profiles, `diff`/`equivalent` agreement and symmetry, and the
+refusals.
 `tests/test_semantic.py` drives every row of the corpus `semantic_diff`
 section (canon-rs 0.1.9: 40 rows across XML, JSON, YAML and HTML,
 including the custom-match `comments: ignore` rows) and pins the
@@ -373,8 +519,10 @@ the digest stability and digest rows through the streaming lane);
 `tests/test_streaming.py` covers the streaming API surface (chunked
 reads, chunk-size independence, file paths, writers, error paths);
 `tests/test_merge.py` ports the structural merge semantics and conflict
-shapes from canon-rs `tests/merge.rs` (canon-rs has no shared corpus
-section for the structural merge yet). `tests/test_cbor.py` drives every
+shapes from canon-rs `tests/merge.rs` and `tests/xml_merge.rs` —
+including XML/HTML identity alignment, the `identity_attribute` option,
+HTML selector paths and TOML merge (canon-rs has no shared corpus section
+for the structural merge yet). `tests/test_cbor.py` drives every
 row of the corpus `cbor_canonical` section (canon-rs 0.1.11: 24 rows,
 hex-encoded CBOR inputs, canonical encodings and digests) and pins the
 RFC 8949 Appendix A vectors, Section 4.2.1 map-key ordering, float
@@ -384,7 +532,22 @@ every row of the corpus `rdfc_canonical` section (canon-rs 0.1.11: 12
 canonical rows plus the `test074` poison-clique refusal) and pins the
 W3C RDFC-1.0 spec examples, canonical N-Quads escaping, blank node
 relabeling invariance, N-Quads parse refusals, diff shapes and the
-work-budget error. The corpus is generated from the Ruby gem; the
+work-budget error. `tests/test_exclusive_c14n.py` drives every row of the
+corpus `xml_excl_c14n` (71 rows) and `xml_c14n_subset` (47 rows)
+sections and pins the PrefixList, comment, XPath-error and argument
+handling. `tests/test_multidoc.py` ports the canon-rs `tests/multidoc.rs`
+suite for YAML multi-document streams and JSON Lines (including the
+sorted-set mode and line-numbered refusals). `tests/test_toml.py` drives
+every row of the corpus `toml_canonical` section (12 rows, three
+refusals) and ports the canon-rs `tests/toml.rs` surface (surface-form
+equivalence, structured diffs, strict key order, patch/merge round-trips
+and hazard limits). `tests/test_jsonld.py` ports the canon-rs
+`tests/jsonld.rs` examples (fixed N-Quads digests, blank-node
+equivalence, `@json` literals, remote-context refusal and error
+mapping); `tests/test_agent_payload.py` pins the RFC 8785 worked
+example, the RFC 7638 Section 3.1 RSA thumbprint, deterministic CBOR
+claims, the RFC 7515 JWS signing inputs and the base64url RFC 4648
+vectors. The corpus is generated from the Ruby gem; the
 legacy views under `tests/data/` (`conformance.json`,
 `html_conformance.json`) are derived from the pinned
 `moxml/conformance` corpus at `CONFORMANCE_REF` by
@@ -402,17 +565,20 @@ python3 -m venv .venv && .venv/bin/pip install maturin pytest
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
 
-The engines are compiled from the bundled sources of the `leptris` and
-`yeptris` crates (canon-rs's `vendored` feature): a C compiler is the only
-requirement — no cmake, no system libraries, no library paths.
+The engines are compiled from the bundled sources of the `leptris`,
+`yeptris` and `teptris` crates (canon-rs's `vendored` feature): a C
+compiler is the only requirement — no cmake, no system libraries, no
+library paths.
 
 ## Cross-runtime identity
 
 The shared canon-rs conformance corpus (`tests/data/`) carries the
-cross-runtime `digests`, `patch`, `streaming_digests`, `cbor_canonical`
-and `rdfc_canonical` sections; `tests/test_identity.py` asserts the
-first three through the bindings, `tests/test_cbor.py` and
-`tests/test_rdfc.py` assert the CBOR and RDFC-1.0 sections, and CI calls
+cross-runtime `digests`, `patch`, `streaming_digests`, `cbor_canonical`,
+`rdfc_canonical`, `xml_c14n`, `xml_excl_c14n`, `xml_c14n_subset` and
+`toml_canonical` sections; `tests/test_identity.py` asserts the first
+three through the bindings, `tests/test_cbor.py`,
+`tests/test_rdfc.py`, `tests/test_exclusive_c14n.py` and
+`tests/test_toml.py` assert the remaining sections, and CI calls
 the reusable `moxml/canon-rs` identity workflow (Ruby gem, Rust crate
 and these Python bindings against the same corpus).
 

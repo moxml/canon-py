@@ -34,6 +34,17 @@ def shipped_operations():
     ]
 
 
+def has_symbol(symbol):
+    """Resolves a manifest symbol: a `canon` attribute or a dotted path
+    (`agent_payload.jwk_thumbprint`) through nested namespaces."""
+    target = canon
+    for part in symbol.split("."):
+        if not hasattr(target, part):
+            return False
+        target = getattr(target, part)
+    return True
+
+
 def option_entry(option_id):
     option = next(o for o in MANIFEST["options"] if o["id"] == option_id)
     return option["runtimes"]["python"]
@@ -70,9 +81,66 @@ def test_shipped_symbols_are_exported():
     missing = []
     for operation in shipped_operations():
         for symbol in operation["runtimes"]["python"].get("symbols", []):
-            if not hasattr(canon, symbol):
+            if not has_symbol(symbol):
                 missing.append(f"{operation['id']}: {symbol}")
     assert not missing, "missing canon attributes: " + ", ".join(missing)
+
+
+# Wave-1 wrapper surface (moxml/canon-py#17-#22). The shared parity
+# manifest is generated in moxml/conformance; these assertions pin the
+# canon-py side of the rows independently of the manifest's status flip.
+WAVE1_SURFACE = {
+    "xml_exclusive_subset": [
+        "xml_excl_c14n",
+        "xml_c14n_subset",
+    ],
+    "merge_3way_markup": ["merge"],
+    "multidoc": [
+        "yaml_multidoc_canonical_form",
+        "yaml_multidoc_canonical_digest",
+        "yaml_multidoc_digests",
+        "yaml_multidoc_equivalent",
+        "jsonl_canonical_form",
+        "jsonl_canonical_digest",
+        "jsonl_digests",
+        "jsonl_equivalent",
+    ],
+    "toml": [
+        "toml_canonical_form",
+        "toml_canonical_digest",
+        "toml_equivalent",
+        "toml_diff",
+    ],
+    "jsonld": [
+        "jsonld_canonical_rdf",
+        "jsonld_canonical_digest",
+        "jsonld_equivalent",
+    ],
+    "agent_payload": [
+        "agent_payload",
+        "jcs_preimage",
+        "jcs_preimage_bytes",
+        "digest",
+        "cbor_canonical_form",
+        "cbor_digest",
+        "jws_signing_input",
+        "jws_signing_input_bytes",
+        "jwk_thumbprint_preimage",
+        "jwk_thumbprint",
+        "base64url",
+        "agent_payload.jcs_preimage",
+        "agent_payload.digest",
+        "agent_payload.jwk_thumbprint",
+    ],
+}
+
+
+def test_wave1_wrappers_are_exported_and_in_all():
+    for operation, symbols in WAVE1_SURFACE.items():
+        for symbol in symbols:
+            assert has_symbol(symbol), f"{operation}: missing {symbol}"
+            top = symbol.split(".")[0]
+            assert top in canon.__all__, f"{operation}: {top} missing from __all__"
 
 
 def test_shipped_symbols_are_in_all():
@@ -80,9 +148,10 @@ def test_shipped_symbols_are_in_all():
     missing = []
     for operation in shipped_operations():
         for symbol in operation["runtimes"]["python"].get("symbols", []):
-            if symbol not in declared:
-                missing.append(symbol)
-    assert not missing, "symbols missing from canon.__all__: " + ", ".join(sorted(missing))
+            top = symbol.split(".")[0]
+            if top not in declared:
+                missing.append(top)
+    assert not missing, "symbols missing from canon.__all__: " + ", ".join(sorted(set(missing)))
 
 
 def test_match_profiles_match_the_manifest():
