@@ -8,7 +8,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
-CONFORMANCE_REF="${CONFORMANCE_REF:-c1cca696a8d22df24edc62851aa960caaba3d13b}"
+CONFORMANCE_REF="${CONFORMANCE_REF:-2675f7f9797ecdb214548ffad895b87fc228bf19}"
 CORPUS_DIGEST="${CORPUS_DIGEST:-sha256:5d802a81a0cf26956d6036c81c46abfafc75cc6b635346721df3f32b20556a11}"
 target="$here/vendor/conformance"
 pin="$here/vendor/.pin-conformance-corpus.json"
