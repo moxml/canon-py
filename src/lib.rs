@@ -36,7 +36,7 @@ use canon_rs::{
     JsonMatchOptions, JsonNumber, JsonValue, KeyOrderBehavior, MatchBy, NamespacePrefix, Profile,
     ProfileDefinition as RsProfileDefinition, SemanticDiffOptions,
     SemanticDiffResult as RsSemanticDiffResult, SemanticDifference as RsSemanticDifference,
-    TextBehavior, XmlMatchOptions, YamlMatchOptions,
+    TextBehavior, TomlMatchOptions, XmlMatchOptions, YamlMatchOptions,
 };
 use pyo3::conversion::IntoPyObjectExt;
 use pyo3::exceptions::{PyOSError, PyTypeError, PyValueError};
@@ -54,6 +54,14 @@ fn canon_err(error: Error) -> PyErr {
 /// Format name (`"xml"`, `"json"`, `"yaml"`, `"string"`, `"html"`,
 /// `"html4"`, `"html5"`; case-insensitive) — unknown names are refused.
 fn format_from(name: &str) -> PyResult<Format> {
+    // canon-rs 0.1.13 added the TOML format; the Python TOML wrappers are
+    // tracked separately (moxml/canon-py#20), so the binding keeps refusing
+    // "toml" loudly until they land.
+    if name.eq_ignore_ascii_case("toml") {
+        return Err(PyValueError::new_err(
+            "Unsupported format: toml (Python TOML wrappers are tracked in moxml/canon-py#20)",
+        ));
+    }
     name.parse::<Format>().map_err(canon_err)
 }
 
@@ -186,9 +194,10 @@ fn patch_value(py: Python<'_>, value: &PatchValue) -> PyResult<Py<PyAny>> {
         PatchValue::Bool(b) => (*b).into_py_any(py),
         PatchValue::Int(i) => (*i).into_py_any(py),
         PatchValue::Float(f) => (*f).into_py_any(py),
-        PatchValue::String(s) | PatchValue::Date(s) | PatchValue::Symbol(s) => {
-            s.as_str().into_py_any(py)
-        }
+        PatchValue::String(s)
+        | PatchValue::Date(s)
+        | PatchValue::Symbol(s)
+        | PatchValue::Datetime(s) => s.as_str().into_py_any(py),
         PatchValue::Sequence(items) => {
             let list = PyList::empty(py);
             for item in items {
@@ -886,6 +895,13 @@ fn custom_match_options(
             }
             Ok(CustomMatchOptions::Yaml(yaml))
         }
+        Format::Toml => {
+            let mut toml = TomlMatchOptions::from_profile(profile).map_err(canon_err)?;
+            if let Some(Some(key_order)) = match_options.map(key_order_match_option).transpose()? {
+                toml.key_order = key_order;
+            }
+            Ok(CustomMatchOptions::Toml(toml))
+        }
         Format::String => Err(PyValueError::new_err(
             "match options are not supported for the string format",
         )),
@@ -957,6 +973,15 @@ fn match_options_object<'py>(
             dict.set_item(
                 "key_order",
                 match yaml.key_order {
+                    KeyOrderBehavior::Strict => "strict",
+                    KeyOrderBehavior::Ignore => "ignore",
+                },
+            )?;
+        }
+        CustomMatchOptions::Toml(toml) => {
+            dict.set_item(
+                "key_order",
+                match toml.key_order {
                     KeyOrderBehavior::Strict => "strict",
                     KeyOrderBehavior::Ignore => "ignore",
                 },
