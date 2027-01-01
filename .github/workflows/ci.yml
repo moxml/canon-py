@@ -50,6 +50,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install maturin pytest
+      - name: Fetch the generated parity matrix from moxml/conformance
+        shell: bash
+        run: bash scripts/fetch-conformance.sh
       - run: maturin build --release --locked --out dist
       - run: pip install dist/*.whl
       - run: pytest

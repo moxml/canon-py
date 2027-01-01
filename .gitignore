@@ -8,3 +8,5 @@ __pycache__/
 dist/
 .pytest_cache/
 build/
+tests/data/parity_matrix.json
+tests/data/.pin-parity_matrix.json

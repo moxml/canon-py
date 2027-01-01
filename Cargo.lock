@@ -27,13 +27,14 @@ dependencies = [
 
 [[package]]
 name = "canon-rs"
-version = "0.1.11"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17690e79c517c3bd17994ab9967c637e893955f58436ed29fb02d2bdf04dbd3e"
+checksum = "3d67f6711d5a9c9148e21e96827c2a204542b6a51b5dfd340edfbf33d42a3c23"
 dependencies = [
  "leptris",
  "serde_json",
  "sha2",
+ "teptris",
  "yeptris",
 ]
 
@@ -386,6 +387,15 @@ name = "target-lexicon"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
+
+[[package]]
+name = "teptris"
+version = "0.4.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e879186d2b27dbe518b0869281bbf1360b818396d9e9743347eaf3cf69ccb8"
+dependencies = [
+ "cc",
+]
 
 [[package]]
 name = "tokio"
