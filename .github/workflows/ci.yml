@@ -10,9 +10,9 @@ name: CI
 #   conformance corpus driven through the bindings (the same bytes,
 #   digests, equivalence answers and structured differences the Ruby
 #   gem and the Rust crate pin).
-# * corpus-drift — the vendored corpus snapshot compared against
-#   moxml/canon-rs main: a canonical-form change on the Rust or Ruby
-#   side lands here as a red run, never as a silent divergence.
+# * corpus-views — the legacy ledger views derived from the pinned
+#   moxml/conformance corpus verify against their pinned sha256 digests
+#   (moxml/conformance#2); the hand-maintained copies are gone.
 # * identity — the reusable cross-runtime canonical identity workflow
 #   (moxml/canon-rs#6): Ruby (released gem), Rust and these Python
 #   bindings assert the same corpus's canonical bytes and digests.
@@ -50,29 +50,34 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install maturin pytest
-      - name: Fetch the generated parity matrix from moxml/conformance
+      - name: No vendored ledger copies are tracked
+        shell: bash
+        run: |
+          if git ls-files --error-unmatch tests/data/conformance.json tests/data/html_conformance.json >/dev/null 2>&1; then
+            echo "conformance ledger views must be derived from the pinned corpus, not committed" >&2
+            exit 1
+          fi
+      - name: Fetch the parity matrix and corpus views from moxml/conformance
         shell: bash
         run: bash scripts/fetch-conformance.sh
       - run: maturin build --release --locked --out dist
       - run: pip install dist/*.whl
       - run: pytest
 
-  corpus-drift:
-    name: Vendored corpus matches moxml/canon-rs main
+  corpus-views:
+    name: Legacy corpus views derive from the pinned corpus
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          repository: moxml/canon-rs
-          ref: main
-          path: canon-rs
-
-      - name: The corpus snapshot is the corpus canon-rs asserts against
+          python-version: "3.12"
+      - name: Derive and verify the pinned corpus views
+        run: bash scripts/fetch-conformance.sh
+      - name: Views are untracked
         run: |
-          diff -u canon-rs/tests/fixtures/conformance.json tests/data/conformance.json
-          diff -u canon-rs/tests/fixtures/html_conformance.json tests/data/html_conformance.json
+          git status --porcelain
+          test -z "$(git status --porcelain)"
 
   identity:
     name: Cross-runtime canonical identity

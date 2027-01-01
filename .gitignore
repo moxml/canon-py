@@ -10,3 +10,6 @@ dist/
 build/
 tests/data/parity_matrix.json
 tests/data/.pin-parity_matrix.json
+tests/data/conformance.json
+tests/data/html_conformance.json
+tests/data/.pin-legacy-views.json
