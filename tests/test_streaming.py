@@ -372,15 +372,22 @@ def test_canonicalize_file_reports_file_errors(tmp_path):
 
 def test_streaming_refuses_unsupported_formats():
     for call in (
-        lambda: canon.digest_io("{}", "toml"),
         lambda: canon.digest_io("{}", "string"),
-        lambda: canon.canonicalize_io("{}", bytearray(), "toml"),
         lambda: canon.canonicalize_io("{}", bytearray(), "string"),
     ):
         with pytest.raises(ValueError, match="Unsupported format"):
             call()
     with pytest.raises(ValueError, match="Unsupported format"):
-        canon.digest_file("x", "toml")
+        canon.digest_file("x", "bogus")
+
+
+def test_streaming_accepts_toml():
+    document = "b = 2\na = 1\n"
+    digest = canon.digest_io(document, "toml")
+    assert digest == canon.canonical_digest("toml", document)
+    out = bytearray()
+    canon.canonicalize_io(document, out, "toml")
+    assert bytes(out) == canon.canonical_form("toml", document).encode("utf-8")
 
 
 def test_streaming_refusals_are_value_errors():

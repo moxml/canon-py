@@ -65,7 +65,7 @@ def test_patch_refuses_formats_without_a_patch_layer():
 
 def test_patch_validates_format_and_argument_types():
     with pytest.raises(ValueError, match="Unsupported format"):
-        canon.patch("{}", "{}", format="toml")
+        canon.patch("{}", "{}", format="bogus")
     with pytest.raises(TypeError):
         canon.patch(42, "{}")
     with pytest.raises(ValueError, match="UTF-8"):

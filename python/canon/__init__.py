@@ -5,10 +5,13 @@ canonical-equivalence comparison with structured differences, the
 semantic tree diff (signature-based matching producing INSERT / DELETE /
 UPDATE / MOVE operations), the standard patch formats (RFC 6902 JSON
 Patch, RFC 7396 JSON Merge Patch, RFC 5261 XML Patch), the structural
-three-way merge, deterministic CBOR (RFC 8949 Section 4.2.1) and RDF
-Dataset Canonicalization 1.0 (RDFC-1.0 for N-Quads) for XML, JSON, YAML
-and HTML, byte-identical to the Ruby ``canon`` gem through PyO3 bindings
-over canon-rs (the one Rust implementation of the contract).
+three-way merge (JSON, YAML, TOML, XML and HTML), deterministic CBOR
+(RFC 8949 Section 4.2.1), RDF Dataset Canonicalization 1.0 (RDFC-1.0 for
+N-Quads), JSON-LD 1.1 expansion to RDF, YAML multi-document streams,
+JSON Lines and the agent payload signing-preimage helpers for XML, JSON,
+YAML, TOML and HTML, byte-identical to the Ruby ``canon`` gem through
+PyO3 bindings over canon-rs (the one Rust implementation of the
+contract).
 """
 
 from ._native import (
@@ -18,7 +21,9 @@ from ._native import (
     ProfileDefinition,
     SemanticDifference,
     SemanticDiffResult,
+    agent_payload,
     apply_patch,
+    base64url,
     canonical_bytes,
     canonical_digest,
     canonical_form,
@@ -27,12 +32,27 @@ from ._native import (
     cbor_canonical_digest,
     cbor_canonical_form,
     cbor_diff,
+    cbor_digest,
     cbor_equivalent,
     diff,
+    digest,
     digest_file,
     digest_io,
     equivalent,
     jcs_canonicalize,
+    jcs_preimage,
+    jcs_preimage_bytes,
+    jwk_thumbprint,
+    jwk_thumbprint_preimage,
+    jws_signing_input,
+    jws_signing_input_bytes,
+    jsonld_canonical_digest,
+    jsonld_canonical_rdf,
+    jsonld_equivalent,
+    jsonl_canonical_digest,
+    jsonl_canonical_form,
+    jsonl_digests,
+    jsonl_equivalent,
     merge,
     merge_generate,
     merge_patch,
@@ -46,7 +66,17 @@ from ._native import (
     semantic_diff,
     semantic_diff_json,
     semantic_equivalent,
+    toml_canonical_digest,
+    toml_canonical_form,
+    toml_diff,
+    toml_equivalent,
     version,
+    xml_c14n_subset,
+    xml_excl_c14n,
+    yaml_multidoc_canonical_digest,
+    yaml_multidoc_canonical_form,
+    yaml_multidoc_digests,
+    yaml_multidoc_equivalent,
 )
 
 __all__ = [
@@ -56,7 +86,9 @@ __all__ = [
     "ProfileDefinition",
     "SemanticDifference",
     "SemanticDiffResult",
+    "agent_payload",
     "apply_patch",
+    "base64url",
     "canonical_bytes",
     "canonical_digest",
     "canonical_form",
@@ -65,12 +97,27 @@ __all__ = [
     "cbor_canonical_digest",
     "cbor_canonical_form",
     "cbor_diff",
+    "cbor_digest",
     "cbor_equivalent",
     "diff",
+    "digest",
     "digest_file",
     "digest_io",
     "equivalent",
     "jcs_canonicalize",
+    "jcs_preimage",
+    "jcs_preimage_bytes",
+    "jwk_thumbprint",
+    "jwk_thumbprint_preimage",
+    "jws_signing_input",
+    "jws_signing_input_bytes",
+    "jsonld_canonical_digest",
+    "jsonld_canonical_rdf",
+    "jsonld_equivalent",
+    "jsonl_canonical_digest",
+    "jsonl_canonical_form",
+    "jsonl_digests",
+    "jsonl_equivalent",
     "merge",
     "merge_generate",
     "merge_patch",
@@ -84,7 +131,17 @@ __all__ = [
     "semantic_diff",
     "semantic_diff_json",
     "semantic_equivalent",
+    "toml_canonical_digest",
+    "toml_canonical_form",
+    "toml_diff",
+    "toml_equivalent",
     "version",
+    "xml_c14n_subset",
+    "xml_excl_c14n",
+    "yaml_multidoc_canonical_digest",
+    "yaml_multidoc_canonical_form",
+    "yaml_multidoc_digests",
+    "yaml_multidoc_equivalent",
 ]
 
 __version__ = version()

@@ -539,7 +539,9 @@ def test_profile_definition_refusals():
     with pytest.raises(ValueError, match="string format"):
         canon.ProfileDefinition("plain", format="string")
     with pytest.raises(ValueError, match="Unsupported format"):
-        canon.ProfileDefinition("plain", format="toml")
+        canon.ProfileDefinition("plain", format="bogus")
+    with pytest.raises(ValueError, match="unknown match option"):
+        canon.ProfileDefinition("plain", format="toml", match={"text_content": "strict"})
     with pytest.raises(ValueError, match="unknown match option"):
         canon.ProfileDefinition("bad", format="xml", match={"bogus": "ignore"})
     with pytest.raises(ValueError, match="invalid value"):

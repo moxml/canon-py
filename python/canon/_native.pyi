@@ -137,8 +137,8 @@ def canonical_form(
     """The canonical form of `content` in `format`.
 
     Inclusive C14N 1.1 for XML (comments dropped unless `with_comments`),
-    RFC 8785 JCS for JSON, the key-sorted YAML form, the HTML canonical
-    form.
+    RFC 8785 JCS for JSON, the key-sorted YAML form, the canonical TOML
+    form, the HTML canonical form.
     """
 def canonical_bytes(format: str, content: str | bytes) -> bytes:
     """The canonical form as UTF-8 bytes."""
@@ -164,7 +164,7 @@ def equivalent(
     `default` profile when omitted). `match` carries per-dimension
     options merged over the profile: XML/HTML `text_content`,
     `attribute_values`, `attribute_order`, `element_position`,
-    `comments`, `namespace_prefix`, `canonicalize_first`; JSON/YAML
+    `comments`, `namespace_prefix`, `canonicalize_first`; JSON/YAML/TOML
     `key_order`.
     """
 def diff(
@@ -181,7 +181,7 @@ def diff(
     `default` profile when omitted). `match` carries per-dimension
     options merged over the profile: XML/HTML `text_content`,
     `attribute_values`, `attribute_order`, `element_position`,
-    `comments`, `namespace_prefix`, `canonicalize_first`; JSON/YAML
+    `comments`, `namespace_prefix`, `canonicalize_first`; JSON/YAML/TOML
     `key_order`.
     """
 def semantic_diff(
@@ -249,8 +249,8 @@ def semantic_equivalent(
 def patch(a: str | bytes, b: str | bytes, *, format: str = "json") -> str:
     """Generate a patch document taking `a` to `b` in `format`.
 
-    RFC 6902 JSON Patch operations as compact JSON text for JSON and YAML,
-    an RFC 5261 `<diff>` document for XML.
+    RFC 6902 JSON Patch operations as compact JSON text for JSON, YAML and
+    TOML, an RFC 5261 `<diff>` document for XML.
     """
 def apply_patch(
     doc: str | bytes,
@@ -260,8 +260,8 @@ def apply_patch(
 ) -> str:
     """Apply a patch document to `doc` and return the patched canonical form.
 
-    `patch` is a JSON operations document for JSON/YAML, or an RFC 5261
-    `<diff>` document for XML.
+    `patch` is a JSON operations document for JSON/YAML/TOML, or an RFC
+    5261 `<diff>` document for XML.
     """
 def merge_patch(
     target: str | bytes,
@@ -269,26 +269,40 @@ def merge_patch(
     *,
     format: str = "json",
 ) -> str:
-    """Apply an RFC 7396 JSON Merge Patch and return the patched canonical form."""
+    """Apply an RFC 7396 JSON Merge Patch and return the patched canonical form.
+
+    Accepts the tree formats JSON, YAML and TOML.
+    """
 def merge_generate(
     source: str | bytes,
     target: str | bytes,
     *,
     format: str = "json",
 ) -> str:
-    """Generate the RFC 7396 merge patch taking `source` to `target`, as compact JSON text."""
+    """Generate the RFC 7396 merge patch taking `source` to `target`, as compact JSON text.
+
+    Accepts the tree formats JSON, YAML and TOML; refuses a target carrying
+    a `null` member.
+    """
 def merge(
     base: str | bytes,
     ours: str | bytes,
     theirs: str | bytes,
     *,
     format: str = "json",
+    identity_attribute: str | None = None,
 ) -> dict[str, Any]:
-    """Structurally merge `base`, `ours` and `theirs` in `format` (JSON or YAML).
+    """Structurally merge `base`, `ours` and `theirs` in `format`.
 
+    `format` is `json`, `yaml`, `toml`, `xml`, `html`, `html4` or `html5`.
     Returns a dict with `merged` (canonical form), `clean` (True when there
     are no conflicts), and `conflicts` (a list of dicts with `path`,
     `reason`, `base`, `ours`, `theirs`; absent values are None).
+
+    XML and HTML align elements by `xml:id` (XML) or `id` (HTML);
+    `identity_attribute` selects another identity attribute (bare local
+    name, `prefix:name` or Clark `{urn:...}name`) and `""` disables
+    identity alignment. It is ignored by the JSON/YAML/TOML merge.
     """
 def cbor_canonical_form(input: bytes | bytearray) -> bytes:
     """The RFC 8949 Section 4.2.1 deterministic encoding of any well-formed CBOR input.
@@ -344,6 +358,131 @@ def rdfc_diff(first: str | bytes, second: str | bytes) -> dict[str, Any]:
     term — `kind` — `missing_quad` or `extra_quad` — `message` and
     `statement`).
     """
+def xml_excl_c14n(
+    xml: str | bytes,
+    *,
+    with_comments: bool = False,
+    inclusive_ns_prefixes: list[str] | tuple[str, ...] | None = None,
+    xpath: str | bytes | None = None,
+) -> str:
+    """W3C Exclusive XML Canonicalization (REC xml-exc-c14n) of `xml`.
+
+    `with_comments` retains comments; `inclusive_ns_prefixes` is the
+    InclusiveNamespaces PrefixList (`"#default"` for the default namespace,
+    otherwise bare prefixes); `xpath` is the C14N node-set selection
+    expression (`None` canonicalizes the whole document).
+    """
+def xml_c14n_subset(
+    xml: str | bytes,
+    xpath: str | bytes,
+    *,
+    with_comments: bool = False,
+) -> str:
+    """Canonical XML 1.1 node-set (subset) canonicalization selected by `xpath`."""
+def yaml_multidoc_canonical_form(input: str | bytes) -> str:
+    """The canonical form of a YAML multi-document stream (every document canonicalized and concatenated)."""
+def yaml_multidoc_canonical_digest(input: str | bytes) -> str:
+    """Lowercase SHA-256 hex digest of the canonical YAML multi-document stream."""
+def yaml_multidoc_digests(input: str | bytes) -> list[str]:
+    """Per-document lowercase SHA-256 hex digests of a YAML multi-document stream, in stream order."""
+def yaml_multidoc_equivalent(first: str | bytes, second: str | bytes) -> bool:
+    """Document-count-aware YAML multi-document stream equivalence."""
+def jsonl_canonical_form(input: str | bytes, *, sorted: bool = False) -> str:
+    """The canonical JSON Lines form: one RFC 8785 JCS record per line, each ending in `\\n`.
+
+    `sorted=True` selects the sorted-set dataset mode (records sorted
+    bytewise, a sorted multiset); `False` is order-sensitive.
+    """
+def jsonl_canonical_digest(input: str | bytes, *, sorted: bool = False) -> str:
+    """Lowercase SHA-256 hex digest of the canonical JSON Lines stream."""
+def jsonl_digests(input: str | bytes, *, sorted: bool = False) -> list[str]:
+    """Per-record lowercase SHA-256 hex digests of the canonical JSON Lines records."""
+def jsonl_equivalent(
+    first: str | bytes,
+    second: str | bytes,
+    *,
+    sorted: bool = False,
+) -> bool:
+    """JSON Lines equivalence: order-sensitive by default, sorted multiset with `sorted=True`."""
+def toml_canonical_form(content: str | bytes) -> str:
+    """The canonical TOML form of `content`."""
+def toml_canonical_digest(content: str | bytes) -> str:
+    """Lowercase SHA-256 hex digest of the canonical TOML form."""
+def toml_equivalent(
+    first: str | bytes,
+    second: str | bytes,
+    *,
+    profile: str | ProfileDefinition | None = None,
+    match: dict[str, str | bool] | None = None,
+) -> bool:
+    """True when two TOML documents share one canonical form.
+
+    Takes the same `profile` and `match` (`key_order`) options as
+    `canon.equivalent`.
+    """
+def toml_diff(
+    first: str | bytes,
+    second: str | bytes,
+    *,
+    profile: str | ProfileDefinition | None = None,
+    match: dict[str, str | bool] | None = None,
+) -> ComparisonResult:
+    """Structured data-model diff of two TOML documents as a `ComparisonResult`."""
+def jsonld_canonical_rdf(input: str | bytes) -> str:
+    """The canonical N-Quads form of the RDF dataset a JSON-LD 1.1 document expands to.
+
+    Remote contexts are refused: canon never performs network access.
+    """
+def jsonld_canonical_digest(input: str | bytes) -> str:
+    """Lowercase SHA-256 hex digest of the canonical N-Quads form of a JSON-LD document's RDF dataset."""
+def jsonld_equivalent(first: str | bytes, second: str | bytes) -> bool:
+    """True when two JSON-LD documents describe the same RDF dataset."""
+def jcs_preimage(payload: str | bytes) -> str:
+    """The strict RFC 8785 JCS canonical preimage of an agent payload."""
+def jcs_preimage_bytes(payload: bytes | bytearray) -> str:
+    """The strict RFC 8785 JCS canonical preimage of a UTF-8 JSON byte payload."""
+def digest(payload: str | bytes) -> str:
+    """Lowercase SHA-256 hex digest of the JCS preimage of an agent payload."""
+def cbor_digest(input: bytes | bytearray) -> str:
+    """Lowercase SHA-256 hex digest of the deterministic CBOR encoding (agent-payload alias)."""
+def jws_signing_input(header: str | bytes, payload: str | bytes) -> str:
+    """The RFC 7515 Section 5.1 JWS signing input over a JSON header and JSON payload."""
+def jws_signing_input_bytes(
+    header: str | bytes, payload: bytes | bytearray
+) -> str:
+    """The RFC 7515 Section 5.1 JWS signing input over a JSON header and raw payload octets."""
+def jwk_thumbprint_preimage(jwk: str | bytes) -> str:
+    """The RFC 7638 Section 3 step-1 canonical JSON preimage of a JWK thumbprint."""
+def jwk_thumbprint(jwk: str | bytes) -> str:
+    """The RFC 7638 SHA-256 JWK thumbprint (unpadded base64url)."""
+def base64url(input: bytes | bytearray) -> str:
+    """RFC 7515 Section 2 base64url without padding."""
+
+class _AgentPayload:
+    @staticmethod
+    def jcs_preimage(payload: str | bytes) -> str: ...
+    @staticmethod
+    def jcs_preimage_bytes(payload: bytes | bytearray) -> str: ...
+    @staticmethod
+    def digest(payload: str | bytes) -> str: ...
+    @staticmethod
+    def cbor_canonical_form(input: bytes | bytearray) -> bytes: ...
+    @staticmethod
+    def cbor_digest(input: bytes | bytearray) -> str: ...
+    @staticmethod
+    def jws_signing_input(header: str | bytes, payload: str | bytes) -> str: ...
+    @staticmethod
+    def jws_signing_input_bytes(
+        header: str | bytes, payload: bytes | bytearray
+    ) -> str: ...
+    @staticmethod
+    def jwk_thumbprint_preimage(jwk: str | bytes) -> str: ...
+    @staticmethod
+    def jwk_thumbprint(jwk: str | bytes) -> str: ...
+    @staticmethod
+    def base64url(input: bytes | bytearray) -> str: ...
+
+agent_payload: _AgentPayload
 
 _Path = str | bytes | os.PathLike[str] | os.PathLike[bytes]
 
@@ -359,7 +498,7 @@ def digest_io(
     `bytes`, or the document content as `bytes`, `bytearray` or `str`
     (UTF-8). Reads are `chunk_size` bytes at a time (default
     `DEFAULT_CHUNK_SIZE`, 64 KiB). The digest equals
-    `canonical_digest(format, whole)` for XML, YAML and HTML (JCS for JSON).
+    `canonical_digest(format, whole)` for XML, YAML, TOML and HTML (JCS for JSON).
     """
 def digest_file(
     path: _Path,
