@@ -1,0 +1,63 @@
+name: conformance-report
+
+# Corpus report gate (moxml/conformance#2): builds canon-py from this
+# checkout, runs the pinned moxml/conformance corpus through the Python
+# conformance adapter (moxml-conformance-adapter/1) and uploads the
+# moxml-conformance-report/1 artifact. The corpus is fetched at
+# CONFORMANCE_REF; the wheel is built from this repository's working tree,
+# so the report measures the code under test.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance-report-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corpus-report:
+    name: Pinned conformance corpus report (canon-py)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch the pinned conformance corpus
+        run: bash scripts/fetch-conformance-corpus.sh
+
+      - name: Install the build tools
+        run: pip install maturin jsonschema
+
+      - name: Build the canon-py wheel
+        run: maturin build --release --locked --out dist
+
+      - name: Install the canon-py wheel
+        run: pip install dist/*.whl
+
+      - name: Run the corpus through the Python adapter
+        run: |
+          python3 vendor/conformance/tools/conformance_runner.py \
+            --corpus vendor/conformance run \
+            --adapter "python3 scripts/conformance_adapter.py" \
+            --corpus-commit "$GITHUB_SHA" \
+            --out conformance-report.json
+          python3 vendor/conformance/tools/verify_report.py conformance-report.json \
+            --corpus vendor/conformance
+
+      - name: Upload the conformance report
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-report
+          path: conformance-report.json
+          if-no-files-found: error

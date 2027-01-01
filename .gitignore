@@ -13,3 +13,9 @@ tests/data/.pin-parity_matrix.json
 tests/data/conformance.json
 tests/data/html_conformance.json
 tests/data/.pin-legacy-views.json
+
+# The pinned moxml/conformance corpus and report artifact fetched/produced
+# by scripts/fetch-conformance-corpus.sh and the conformance-report
+# workflow (moxml/conformance#2); never committed.
+/vendor/
+/conformance-report.json

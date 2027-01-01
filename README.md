@@ -416,6 +416,53 @@ first three through the bindings, `tests/test_cbor.py` and
 the reusable `moxml/canon-rs` identity workflow (Ruby gem, Rust crate
 and these Python bindings against the same corpus).
 
+## Conformance report
+
+`scripts/conformance_adapter.py` is the Python adapter for the moxml
+conformance runner (moxml/conformance#2). It speaks
+`moxml-conformance-adapter/1` over newline-delimited JSON-RPC 2.0 on
+stdin/stdout, imports the built `canon` package (build and install the
+wheel first) and declares only the capabilities the shipped canon-py
+surface implements: canonicalize (JSON JCS and Ruby formatter lanes, XML,
+HTML, YAML, CBOR, N-Quads), digest (in-memory and the streaming lane),
+equivalence profiles, structured and semantic diff, RFC 6902/7396/5261
+patch and merge-patch, CBOR and RDFC-1.0 (including the RDFC-1.0 issued
+identifiers map), plus the signing preimages (JCS preimage, JWK thumbprint
+and JWS signing input) composed from the runtime's JCS/SHA-256 primitives.
+JSON-LD, TOML, packages, Exclusive/Subset C14N, `profile/spec-bytes` and
+the hazard classes the runtime does not bound (XML/HTML/JSON/YAML depth and
+node count, entity expansion, file size, streaming buffer) are not
+declared, so those cases are reported as capability skips rather than
+false passes or failures.
+
+The corpus is pinned by `scripts/fetch-conformance-corpus.sh`
+(`CONFORMANCE_REF=e4b9895e5ff141adb0cdfefe66f39f139f126d13`, corpus 0.1.0,
+digest `sha256:f3a1dbb5c13f1cb419d6fc6b17554cd36a6c1a3fcaf7fea17f920615bb5add1b`,
+947 cases), which extracts to `vendor/conformance` and records the pin in
+`vendor/.pin-conformance-corpus.json`. Run the report locally with:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install maturin
+.venv/bin/maturin build --release --locked --out dist
+.venv/bin/pip install dist/*.whl
+bash scripts/fetch-conformance-corpus.sh
+.venv/bin/python vendor/conformance/tools/conformance_runner.py \
+  --corpus vendor/conformance run \
+  --adapter ".venv/bin/python scripts/conformance_adapter.py" \
+  --corpus-commit "$(git rev-parse HEAD)" \
+  --out conformance-report.json
+.venv/bin/python vendor/conformance/tools/verify_report.py \
+  conformance-report.json --corpus vendor/conformance
+```
+
+`.github/workflows/conformance-report.yml` runs the same pinned report on
+pushes to `main`, pull requests and `workflow_dispatch`, verifies it and
+uploads `conformance-report.json` as the `conformance-report` artifact.
+`release.yml` runs a `conformance-report` job (on `workflow_dispatch`,
+published `release` events and its PR rehearsal) and gates publishing on
+it (`publish` `needs: [build, sdist, conformance-report]`); `publish`
+itself stays dispatch-only.
+
 ## Release
 
 `release.yml` builds the 14-platform wheel matrix (the semalume matrix) and
