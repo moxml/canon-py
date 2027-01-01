@@ -458,9 +458,22 @@ def test_conflict_values_convert_to_python_objects():
 
 
 def test_unsupported_merge_formats_are_refused():
-    for format_name in ("xml", "html", "html4", "html5", "string"):
-        with pytest.raises(ValueError, match="Unsupported merge format"):
-            canon.merge("a", "b", "c", format=format_name)
+    # canon-rs 0.1.13 added the XML/HTML/TOML inline merge (moxml/canon-py#18);
+    # the comparison-only string format is still refused by the merge lane.
+    with pytest.raises(ValueError, match="Unsupported merge format"):
+        canon.merge("a", "b", "c", format="string")
+
+
+def test_xml_merge_is_exposed_with_canon_rs_0_1_13():
+    result = canon.merge(
+        "<doc><a>1</a><b>2</b></doc>",
+        "<doc><a>10</a><b>2</b></doc>",
+        "<doc><a>1</a><b>20</b></doc>",
+        format="xml",
+    )
+    assert result["clean"] is True
+    assert result["conflicts"] == []
+    assert "<a>10</a><b>20</b>" in result["merged"]
 
 
 def test_malformed_inputs_raise_value_errors():
