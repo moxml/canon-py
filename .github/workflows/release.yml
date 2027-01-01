@@ -18,9 +18,19 @@ name: release
 # sdist is built once on linux and rebuilds the crate from source on
 # install. Each leg uploads a named artifact; the final publish job
 # downloads the set and ships it in one Trusted-Publishing submission.
+#
+# Publishing is gated on the pinned-corpus conformance report
+# (moxml/conformance#2): the `conformance-report` job builds a Linux
+# wheel, runs the pinned moxml/conformance corpus through the Python
+# conformance adapter and verifies the report with zero failed cases
+# before `publish` may run.
 
 on:
   workflow_dispatch:
+  # A published GitHub release runs the conformance-report gate (the
+  # publish job stays dispatch-only).
+  release:
+    types: [published]
   # Build-only rehearsal: a PR touching the release machinery runs the
   # full wheel matrix; the publish job below stays dispatch-only.
   pull_request:
@@ -32,6 +42,7 @@ permissions: {}
 jobs:
   build:
     name: Build ${{ matrix.dist }} wheel
+    if: github.event_name != 'release'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -85,6 +96,7 @@ jobs:
           if-no-files-found: error
 
   sdist:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,9 +111,52 @@ jobs:
           name: wheels-sdist
           path: dist
 
+  conformance-report:
+    name: Conformance report gate (pinned corpus)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch the pinned conformance corpus
+        run: bash scripts/fetch-conformance-corpus.sh
+
+      - name: Install the build tools
+        run: pip install maturin jsonschema
+
+      - name: Build the canon-py wheel
+        run: maturin build --release --locked --out dist
+
+      - name: Install the canon-py wheel
+        run: pip install dist/*.whl
+
+      - name: Run the pinned corpus and verify the report
+        run: |
+          python3 vendor/conformance/tools/conformance_runner.py \
+            --corpus vendor/conformance run \
+            --adapter "python3 scripts/conformance_adapter.py" \
+            --corpus-commit "$GITHUB_SHA" \
+            --out conformance-report.json
+          python3 vendor/conformance/tools/verify_report.py conformance-report.json \
+            --corpus vendor/conformance
+
+      - name: Upload the conformance report
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-report
+          path: conformance-report.json
+          if-no-files-found: error
+
   publish:
     name: Publish to PyPI
-    needs: [build, sdist]
+    needs: [build, sdist, conformance-report]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
