@@ -2938,7 +2938,7 @@
       "input": "<a xml:base=\"http://example.org/\"><b xml:base=\"sub/x\">t</b></a>",
       "xpath": "//b",
       "with_comments": false,
-      "canonical": "<b xml:base=\"sub/x\">t</b>"
+      "canonical": "<b xml:base=\"http://example.org/sub/x\">t</b>"
     },
     "relative-uri-error": {
       "input": "<root xmlns:bad=\"relative/uri\"><b/></root>",
@@ -6641,6 +6641,65 @@
     },
     "test074-poison-clique": {
       "input": "_:e0 <http:/example.com/p> _:e0 .\n_:e0 <http:/example.com/p> _:e1 .\n_:e0 <http:/example.com/p> _:e2 .\n_:e0 <http:/example.com/p> _:e3 .\n_:e0 <http:/example.com/p> _:e4 .\n_:e0 <http:/example.com/p> _:e5 .\n_:e0 <http:/example.com/p> _:e6 .\n_:e0 <http:/example.com/p> _:e7 .\n_:e0 <http:/example.com/p> _:e8 .\n_:e0 <http:/example.com/p> _:e9 .\n_:e1 <http:/example.com/p> _:e0 .\n_:e1 <http:/example.com/p> _:e1 .\n_:e1 <http:/example.com/p> _:e2 .\n_:e1 <http:/example.com/p> _:e3 .\n_:e1 <http:/example.com/p> _:e4 .\n_:e1 <http:/example.com/p> _:e5 .\n_:e1 <http:/example.com/p> _:e6 .\n_:e1 <http:/example.com/p> _:e7 .\n_:e1 <http:/example.com/p> _:e8 .\n_:e1 <http:/example.com/p> _:e9 .\n_:e2 <http:/example.com/p> _:e0 .\n_:e2 <http:/example.com/p> _:e1 .\n_:e2 <http:/example.com/p> _:e2 .\n_:e2 <http:/example.com/p> _:e3 .\n_:e2 <http:/example.com/p> _:e4 .\n_:e2 <http:/example.com/p> _:e5 .\n_:e2 <http:/example.com/p> _:e6 .\n_:e2 <http:/example.com/p> _:e7 .\n_:e2 <http:/example.com/p> _:e8 .\n_:e2 <http:/example.com/p> _:e9 .\n_:e3 <http:/example.com/p> _:e0 .\n_:e3 <http:/example.com/p> _:e1 .\n_:e3 <http:/example.com/p> _:e2 .\n_:e3 <http:/example.com/p> _:e3 .\n_:e3 <http:/example.com/p> _:e4 .\n_:e3 <http:/example.com/p> _:e5 .\n_:e3 <http:/example.com/p> _:e6 .\n_:e3 <http:/example.com/p> _:e7 .\n_:e3 <http:/example.com/p> _:e8 .\n_:e3 <http:/example.com/p> _:e9 .\n_:e4 <http:/example.com/p> _:e0 .\n_:e4 <http:/example.com/p> _:e1 .\n_:e4 <http:/example.com/p> _:e2 .\n_:e4 <http:/example.com/p> _:e3 .\n_:e4 <http:/example.com/p> _:e4 .\n_:e4 <http:/example.com/p> _:e5 .\n_:e4 <http:/example.com/p> _:e6 .\n_:e4 <http:/example.com/p> _:e7 .\n_:e4 <http:/example.com/p> _:e8 .\n_:e4 <http:/example.com/p> _:e9 .\n_:e5 <http:/example.com/p> _:e0 .\n_:e5 <http:/example.com/p> _:e1 .\n_:e5 <http:/example.com/p> _:e2 .\n_:e5 <http:/example.com/p> _:e3 .\n_:e5 <http:/example.com/p> _:e4 .\n_:e5 <http:/example.com/p> _:e5 .\n_:e5 <http:/example.com/p> _:e6 .\n_:e5 <http:/example.com/p> _:e7 .\n_:e5 <http:/example.com/p> _:e8 .\n_:e5 <http:/example.com/p> _:e9 .\n_:e6 <http:/example.com/p> _:e0 .\n_:e6 <http:/example.com/p> _:e1 .\n_:e6 <http:/example.com/p> _:e2 .\n_:e6 <http:/example.com/p> _:e3 .\n_:e6 <http:/example.com/p> _:e4 .\n_:e6 <http:/example.com/p> _:e5 .\n_:e6 <http:/example.com/p> _:e6 .\n_:e6 <http:/example.com/p> _:e7 .\n_:e6 <http:/example.com/p> _:e8 .\n_:e6 <http:/example.com/p> _:e9 .\n_:e7 <http:/example.com/p> _:e0 .\n_:e7 <http:/example.com/p> _:e1 .\n_:e7 <http:/example.com/p> _:e2 .\n_:e7 <http:/example.com/p> _:e3 .\n_:e7 <http:/example.com/p> _:e4 .\n_:e7 <http:/example.com/p> _:e5 .\n_:e7 <http:/example.com/p> _:e6 .\n_:e7 <http:/example.com/p> _:e7 .\n_:e7 <http:/example.com/p> _:e8 .\n_:e7 <http:/example.com/p> _:e9 .\n_:e8 <http:/example.com/p> _:e0 .\n_:e8 <http:/example.com/p> _:e1 .\n_:e8 <http:/example.com/p> _:e2 .\n_:e8 <http:/example.com/p> _:e3 .\n_:e8 <http:/example.com/p> _:e4 .\n_:e8 <http:/example.com/p> _:e5 .\n_:e8 <http:/example.com/p> _:e6 .\n_:e8 <http:/example.com/p> _:e7 .\n_:e8 <http:/example.com/p> _:e8 .\n_:e8 <http:/example.com/p> _:e9 .\n_:e9 <http:/example.com/p> _:e0 .\n_:e9 <http:/example.com/p> _:e1 .\n_:e9 <http:/example.com/p> _:e2 .\n_:e9 <http:/example.com/p> _:e3 .\n_:e9 <http:/example.com/p> _:e4 .\n_:e9 <http:/example.com/p> _:e5 .\n_:e9 <http:/example.com/p> _:e6 .\n_:e9 <http:/example.com/p> _:e7 .\n_:e9 <http:/example.com/p> _:e8 .\n_:e9 <http:/example.com/p> _:e9 .\n",
+      "error": true
+    }
+  },
+  "toml_canonical": {
+    "scalars": {
+      "input": "hex = 0x10\nunder = 1_000\nflt = 1.0\nexp = 3e5\nbig = 1e300\nnegzero_f = -0.0\nnotnum = nan\npinf = +inf\nyes = true\n",
+      "canonical": "big = 1e+300\nexp = 300000.0\nflt = 1.0\nhex = 16\nnegzero_f = 0.0\nnotnum = nan\npinf = inf\nunder = 1000\nyes = true\n",
+      "digest": "83c0276bf1c48551ae0adcb7964ca18808abbdd66e5e17a3ba21cd5bddc2a207"
+    },
+    "tables": {
+      "input": "[z]\ny = 3\n[z.x]\nw = 1\n[a]\nb = 2\n[empty]\n",
+      "canonical": "[a]\nb = 2\n\n[empty]\n\n[z]\ny = 3\n\n[z.x]\nw = 1\n",
+      "digest": "0fa6c0e843b87c2100a69f4c53188a0b9e68b7492745b94f272a7317e4294387"
+    },
+    "dotted": {
+      "input": "fruit.apple.color = \"red\"\nfruit.apple.taste.sweet = true\nfruit.orange = 2\n",
+      "canonical": "[fruit]\norange = 2\n\n[fruit.apple]\ncolor = \"red\"\n\n[fruit.apple.taste]\nsweet = true\n",
+      "digest": "ebb4ada7b1c044f0449a14d87a4d430666d92ed9fae6a22869ab0663182eab0f"
+    },
+    "arrays-of-tables": {
+      "input": "[[fruit]]\nname = \"apple\"\n[fruit.physical]\ncolor = \"red\"\n[[fruit.variety]]\nname = \"red delicious\"\n[[fruit]]\nname = \"banana\"\n",
+      "canonical": "[[fruit]]\nname = \"apple\"\n\n[fruit.physical]\ncolor = \"red\"\n\n[[fruit.variety]]\nname = \"red delicious\"\n\n[[fruit]]\nname = \"banana\"\n",
+      "digest": "46833ce50a855b30dee6ba9b1b289d73481faae6934bf94bfdf20970dac01855"
+    },
+    "inline-normalization": {
+      "input": "point = { x = 1, y = 2 }\nnested = { a = { b = 1 }, c = [1, { d = 2 }] }\narr = [{ z = 1 }, { a = 2 }]\nmixed = [1, \"two\", true, { k = 'v' }]\nempty_t = {}\nempty_a = []\n",
+      "canonical": "empty_a = []\nmixed = [1, \"two\", true, {k = \"v\"}]\n\n[[arr]]\nz = 1\n\n[[arr]]\na = 2\n\n[empty_t]\n\n[nested]\nc = [1, {d = 2}]\n\n[nested.a]\nb = 1\n\n[point]\nx = 1\ny = 2\n",
+      "digest": "dc10f15b4bf6de46f69fb897389074a86c7082edc419ff0bbe75510154283669"
+    },
+    "datetimes": {
+      "input": "odt1 = 1979-05-27T07:32:00Z\nodt2 = 1979-05-27T07:32:00-07:00\nldt = 1979-05-27T07:32:00\nld = 1979-05-27\nlt = 07:32\nodt3 = 1979-05-27 07:32:00z\n",
+      "canonical": "ld = 1979-05-27\nldt = 1979-05-27T07:32:00\nlt = 07:32:00\nodt1 = 1979-05-27T07:32:00Z\nodt2 = 1979-05-27T07:32:00-07:00\nodt3 = 1979-05-27T07:32:00Z\n",
+      "digest": "37965f4f1e79ab02b282aff1609ea74b83f302727c39532f8d145fe85a6d7a40"
+    },
+    "comments-dropped": {
+      "input": "# top\n\na = 1 # trailing\n\n[t] # header\nb = 2\n",
+      "canonical": "a = 1\n\n[t]\nb = 2\n",
+      "digest": "07c1d49a973cdcdcea5a321d0c78df7edb6c34bac72066e8170ec623b2cfc144"
+    },
+    "toml-1-1-surface": {
+      "input": "a = \"\\e[0m\"\nb = \"\\x41\\x7f\"\nc = 07:32\nd = { x = 1,\n  y = 2, }\n",
+      "canonical": "a = \"\\u001B[0m\"\nb = \"A\\u007F\"\nc = 07:32:00\n\n[d]\nx = 1\ny = 2\n",
+      "digest": "c02fcd652aa0439571d33f65afba7ea77354a160c3a848e9938adcc80352913d"
+    },
+    "empty-document": {
+      "input": "# only a comment\n",
+      "canonical": "",
+      "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "duplicate-key": {
+      "input": "a = 1\na = 2\n",
+      "error": true
+    },
+    "unterminated-string": {
+      "input": "a = \"unterminated\n",
+      "error": true
+    },
+    "integer-out-of-range": {
+      "input": "a = 99999999999999999999\n",
       "error": true
     }
   }
