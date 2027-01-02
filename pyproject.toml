@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "moxml-canon"
-version = "0.1.5"
+version = "0.1.6"
 description = "Canonical forms, canonical digests and canonical-equivalence comparison for XML, JSON, YAML, TOML and HTML — the Python runtime of canon (PyO3 bindings over canon-rs)"
 readme = "README.md"
 license = { text = "MIT" }
