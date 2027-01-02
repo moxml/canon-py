@@ -531,3 +531,332 @@ def canonicalize_file(
     with_comments: bool = False,
 ) -> None:
     """Streaming canonical writer from a source file path to a destination path."""
+
+# -- wave-2 signing preimages and CBOR-LD (moxml/canon-py#23) ---------------
+
+_JsonOption = str | bytes | dict[str, Any] | list[Any] | None
+
+def cborld_encode(document: str | bytes, options_json: _JsonOption = None) -> bytes:
+    """Encode a JSON-LD document as a CBOR-LD 1.0 payload (tag 51997).
+
+    `options_json` is the options object (`registry_entry`,
+    `registry_entry_id`, `registry`, `contexts`, `type_tables`) as a JSON
+    string or dict, or None for the defaults (published registry entry 1,
+    no remote contexts).
+    """
+def cborld_decode(payload: bytes | bytearray, options_json: _JsonOption = None) -> str:
+    """Decode a CBOR-LD 1.0 payload to its JSON-LD document as compact JSON text."""
+def cose_sig_structure(
+    payload: bytes | bytearray,
+    protected_header_bytes: bytes | bytearray,
+    external_aad: bytes | bytearray | None = None,
+) -> bytes:
+    """RFC 9052 Section 4.4 Sig_structure bytes (deterministic CBOR)."""
+def cose_protected_header_encode(header_cbor: bytes | bytearray) -> bytes:
+    """Serialize a CBOR header map deterministically for a COSE protected header."""
+def cose_sign1_create(
+    payload: bytes | bytearray,
+    protected_header_cbor: bytes | bytearray,
+    private_key: bytes | bytearray,
+    unprotected_header_cbor: bytes | bytearray | None = None,
+    external_aad: bytes | bytearray | None = None,
+    detached: bool = False,
+    tagged: bool = False,
+    backend: str = "",
+) -> bytes:
+    """Build and sign a COSE_Sign1 message through the pluggable test backend."""
+def cose_sign1_verify(
+    message: bytes | bytearray,
+    public_key: bytes | bytearray,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> str:
+    """Verify a COSE_Sign1 message (attached payload); returns JSON `{"valid", "reason"}`."""
+def cose_sign1_verify_detached(
+    message: bytes | bytearray,
+    public_key: bytes | bytearray,
+    payload: bytes | bytearray,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> str:
+    """Verify a detached COSE_Sign1 message with the supplied payload; returns JSON `{"valid", "reason"}`."""
+def c2pa_claim_cbor(claim_cbor: bytes | bytearray) -> bytes:
+    """Deterministic CBOR of a C2PA claim map (RFC 8949 Section 4.2.1)."""
+def c2pa_claim_digest(claim_cbor: bytes | bytearray) -> str:
+    """Lowercase SHA-256 hex digest of the deterministic C2PA claim CBOR."""
+def c2pa_sig_structure(
+    claim_cbor: bytes | bytearray,
+    protected_header_cbor: bytes | bytearray | None = None,
+) -> bytes:
+    """The C2PA Sig_structure preimage bytes."""
+def c2pa_sign_claim(
+    claim_cbor: bytes | bytearray,
+    protected_header_cbor: bytes | bytearray,
+    private_key: bytes | bytearray,
+    unprotected_header_cbor: bytes | bytearray | None = None,
+    backend: str = "",
+) -> bytes:
+    """Sign a C2PA claim as a detached COSE_Sign1_Tagged through the test backend."""
+def c2pa_verify_claim(
+    claim_cbor: bytes | bytearray,
+    signature: bytes | bytearray,
+    public_key: bytes | bytearray,
+    backend: str = "",
+) -> str:
+    """Verify a C2PA claim signature; returns JSON `{"valid", "reason"}`."""
+def scitt_inclusion_proof_content(
+    tree_size: int, leaf_index: int, inclusion_path_hex: list[str] | tuple[str, ...]
+) -> bytes:
+    """RFC 9162 inclusion proof content CBOR `[tree_size, leaf_index, [hash, ...]]`."""
+def scitt_consistency_proof_content(
+    tree_size_1: int, tree_size_2: int, consistency_path_hex: list[str] | tuple[str, ...]
+) -> bytes:
+    """RFC 9162 consistency proof content CBOR `[tree_size_1, tree_size_2, [hash, ...]]`."""
+def scitt_signed_statement_sig_structure(
+    payload: bytes | bytearray,
+    issuer: str | bytes,
+    subject: str | bytes,
+    protected_header_cbor: bytes | bytearray,
+    cwt_claims_cbor: bytes | bytearray | None = None,
+    external_aad: bytes | bytearray | None = None,
+) -> bytes:
+    """The deterministic Sig_structure preimage bytes of a SCITT Signed Statement."""
+def scitt_signed_statement(
+    payload: bytes | bytearray,
+    issuer: str | bytes,
+    subject: str | bytes,
+    protected_header_cbor: bytes | bytearray,
+    private_key: bytes | bytearray,
+    cwt_claims_cbor: bytes | bytearray | None = None,
+    detached: bool = False,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> bytes:
+    """Build and sign a SCITT Signed Statement (COSE_Sign1_Tagged) through the test backend."""
+def scitt_verify_signed_statement(
+    message: bytes | bytearray,
+    public_key: bytes | bytearray,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> str:
+    """Verify a SCITT Signed Statement (attached payload); returns JSON `{"valid", "reason"}`."""
+def scitt_verify_signed_statement_detached(
+    message: bytes | bytearray,
+    public_key: bytes | bytearray,
+    payload: bytes | bytearray,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> str:
+    """Verify a detached SCITT Signed Statement with the supplied payload."""
+def scitt_inclusion_receipt_sig_structure(
+    root: bytes | bytearray,
+    issuer: str | bytes,
+    subject: str | bytes,
+    protected_header_cbor: bytes | bytearray,
+    tree_size: int,
+    leaf_index: int,
+    inclusion_path_hex: list[str] | tuple[str, ...],
+    cwt_claims_cbor: bytes | bytearray | None = None,
+    external_aad: bytes | bytearray | None = None,
+) -> bytes:
+    """The deterministic Sig_structure preimage bytes of an RFC 9162 inclusion receipt."""
+def scitt_consistency_receipt_sig_structure(
+    newer_root: bytes | bytearray,
+    issuer: str | bytes,
+    subject: str | bytes,
+    protected_header_cbor: bytes | bytearray,
+    tree_size_1: int,
+    tree_size_2: int,
+    consistency_path_hex: list[str] | tuple[str, ...],
+    cwt_claims_cbor: bytes | bytearray | None = None,
+    external_aad: bytes | bytearray | None = None,
+) -> bytes:
+    """The deterministic Sig_structure preimage bytes of an RFC 9162 consistency receipt."""
+def scitt_inclusion_receipt(
+    root: bytes | bytearray,
+    issuer: str | bytes,
+    subject: str | bytes,
+    protected_header_cbor: bytes | bytearray,
+    private_key: bytes | bytearray,
+    tree_size: int,
+    leaf_index: int,
+    inclusion_path_hex: list[str] | tuple[str, ...],
+    cwt_claims_cbor: bytes | bytearray | None = None,
+    detached: bool = False,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> bytes:
+    """Build and sign an RFC 9162 inclusion receipt through the test backend."""
+def scitt_consistency_receipt(
+    newer_root: bytes | bytearray,
+    issuer: str | bytes,
+    subject: str | bytes,
+    protected_header_cbor: bytes | bytearray,
+    private_key: bytes | bytearray,
+    tree_size_1: int,
+    tree_size_2: int,
+    consistency_path_hex: list[str] | tuple[str, ...],
+    cwt_claims_cbor: bytes | bytearray | None = None,
+    detached: bool = False,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> bytes:
+    """Build and sign an RFC 9162 consistency receipt through the test backend."""
+def scitt_verify_receipt(
+    receipt: bytes | bytearray,
+    public_key: bytes | bytearray,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> str:
+    """Verify a SCITT or COSE receipt (attached payload); returns JSON `{"valid", "reason"}`."""
+def scitt_verify_receipt_detached(
+    receipt: bytes | bytearray,
+    public_key: bytes | bytearray,
+    root: bytes | bytearray,
+    external_aad: bytes | bytearray | None = None,
+    backend: str = "",
+) -> str:
+    """Verify a detached SCITT or COSE receipt against the Merkle root."""
+def data_integrity_proof_configuration(
+    document: str | bytes,
+    proof_options: str | bytes,
+    cryptosuite: str = "",
+    contexts_json: _JsonOption = None,
+) -> str:
+    """Canonical W3C Data Integrity proof configuration (JCS text or canonical N-Quads)."""
+def data_integrity_transformed_document(
+    document: str | bytes,
+    cryptosuite: str,
+    contexts_json: _JsonOption = None,
+) -> str:
+    """Canonical transformed unsecured document (JCS text or canonical N-Quads)."""
+def data_integrity_hash_data(
+    document: str | bytes,
+    proof_options: str | bytes,
+    cryptosuite: str = "",
+    contexts_json: _JsonOption = None,
+) -> bytes:
+    """The binary Data Integrity signing preimage (`proofConfigHash || transformedDocumentHash`)."""
+def data_integrity_hash_data_hex(
+    document: str | bytes,
+    proof_options: str | bytes,
+    cryptosuite: str = "",
+    contexts_json: _JsonOption = None,
+) -> str:
+    """Lowercase hex of the Data Integrity signing preimage."""
+def data_integrity_create_proof(
+    document: str | bytes,
+    proof_options: str | bytes,
+    private_key: bytes | bytearray,
+    cryptosuite: str = "",
+    contexts_json: _JsonOption = None,
+    backend: str = "",
+) -> str:
+    """Create a Data Integrity proof through the test backend; returns the proof JSON text."""
+def data_integrity_verify_proof(
+    document: str | bytes,
+    public_key: bytes | bytearray,
+    contexts_json: _JsonOption = None,
+    backend: str = "",
+) -> str:
+    """Verify a Data Integrity proof; returns JSON with `verified`, `cryptosuite`, `reason`, preimage hex values and canonical artifacts."""
+def jws_encode_protected_header(header_json: str | bytes) -> str:
+    """Encode a JWS protected header JSON object as `base64url(JCS(header))`."""
+def jws_decode_protected_header(encoded: str | bytes) -> str:
+    """Decode a base64url protected header into its canonical JSON text."""
+def jws_sign(
+    header_json: str | bytes,
+    payload_json: str | bytes,
+    private_key: bytes | bytearray,
+    backend: str = "",
+    alg: str = "",
+) -> str:
+    """Sign a JWS over a JSON payload through the test backend; returns `{"protected", "signature"}` JSON text."""
+def jws_sign_bytes(
+    header_json: str | bytes,
+    payload: bytes | bytearray,
+    private_key: bytes | bytearray,
+    backend: str = "",
+    alg: str = "",
+) -> str:
+    """Sign a JWS over raw payload octets through the test backend."""
+def jws_verify(
+    protected_header: str | bytes,
+    payload_json: str | bytes,
+    signature: str | bytes,
+    public_key: bytes | bytearray,
+    backend: str = "",
+) -> bool:
+    """Verify a JWS signature over a JSON payload."""
+def jws_verify_bytes(
+    protected_header: str | bytes,
+    payload: bytes | bytearray,
+    signature: str | bytes,
+    public_key: bytes | bytearray,
+    backend: str = "",
+) -> bool:
+    """Verify a JWS signature over raw payload octets."""
+def agent_card_canonical_payload(card_json: str | bytes) -> str:
+    """The canonical A2A Agent Card payload (JCS of the card without `signatures`)."""
+def agent_card_sign(
+    card_json: str | bytes,
+    protected_header_json: str | bytes,
+    private_key: bytes | bytearray,
+    unprotected_header_json: str = "",
+    backend: str = "",
+    alg: str = "",
+) -> str:
+    """Create an A2A AgentCardSignature JSON object through the test backend."""
+def agent_card_verify(
+    card_json: str | bytes,
+    signature_json: str | bytes,
+    public_key: bytes | bytearray,
+    backend: str = "",
+) -> bool:
+    """Verify an A2A AgentCardSignature JSON object against an Agent Card."""
+def signed_receipt_content_id(receipt_json: str | bytes) -> str:
+    """Lowercase hex SHA-256 `content_id` of an A2A signed receipt."""
+def signed_receipt_signature_preimage(receipt_json: str | bytes) -> str:
+    """The JCS signature preimage of an A2A signed receipt."""
+def signed_receipt_sign(
+    receipt_json: str | bytes,
+    private_key: bytes | bytearray,
+    kid: str,
+    signer_public_key: str = "",
+    alg: str = "",
+    backend: str = "",
+) -> str:
+    """Sign an A2A signed receipt through the test backend; returns the sealed receipt JSON."""
+def signed_receipt_verify(
+    receipt_json: str | bytes,
+    did_documents_json: _JsonOption = None,
+    trusted_public_keys_json: _JsonOption = None,
+    backend: str = "",
+) -> str:
+    """Verify an A2A signed receipt; returns JSON `{"code", "result", "reason"}`."""
+def pq_delegation_canonical_bytes(envelope_json: str | bytes) -> str:
+    """The JCS bytes of a PQ hybrid delegation envelope without `signatures`."""
+def pq_delegation_preimage(envelope_json: str | bytes) -> bytes:
+    """The binary PQ hybrid delegation signing preimage."""
+def pq_delegation_preimage_hex(envelope_json: str | bytes) -> str:
+    """The lowercase hex form of the PQ hybrid delegation signing preimage."""
+def pq_delegation_composite_kid(
+    ed25519_public_key_hex: str,
+    ml_dsa_65_public_key_hex: str,
+) -> str:
+    """The composite `shake256:` key identifier from hex-encoded Ed25519 and ML-DSA-65 public keys."""
+def pq_delegation_sign(
+    envelope_json: str | bytes,
+    ed25519_private_key: bytes | bytearray,
+    ml_dsa_65_private_key: bytes | bytearray,
+    backend: str = "",
+) -> str:
+    """Sign a PQ hybrid delegation envelope through the test backend."""
+def pq_delegation_verify(
+    envelope_json: str | bytes,
+    ed25519_public_key_hex: str,
+    ml_dsa_65_public_key_hex: str,
+    verification_time: float,
+    backend: str = "",
+) -> str:
+    """Verify a PQ hybrid delegation envelope; returns `VALID`, `MALFORMED`, `KID_MISMATCH`, `SIGNATURE_INVALID` or `EXPIRED`."""

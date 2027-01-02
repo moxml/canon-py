@@ -134,6 +134,70 @@ WAVE1_SURFACE = {
     ],
 }
 
+# Wave-2 signing and CBOR-LD wrapper surface (moxml/canon-py#23). The
+# operation ids match the shared parity matrix rows (cose,
+# data_integrity, agent_payload_signing, cborld); these assertions pin
+# the canon-py side independently of the manifest's status flip.
+WAVE2_SURFACE = {
+    "cose": [
+        "cose_sig_structure",
+        "cose_protected_header_encode",
+        "cose_sign1_create",
+        "cose_sign1_verify",
+        "cose_sign1_verify_detached",
+        "c2pa_claim_cbor",
+        "c2pa_claim_digest",
+        "c2pa_sig_structure",
+        "c2pa_sign_claim",
+        "c2pa_verify_claim",
+        "scitt_inclusion_proof_content",
+        "scitt_consistency_proof_content",
+        "scitt_signed_statement_sig_structure",
+        "scitt_signed_statement",
+        "scitt_verify_signed_statement",
+        "scitt_verify_signed_statement_detached",
+        "scitt_inclusion_receipt_sig_structure",
+        "scitt_consistency_receipt_sig_structure",
+        "scitt_inclusion_receipt",
+        "scitt_consistency_receipt",
+        "scitt_verify_receipt",
+        "scitt_verify_receipt_detached",
+    ],
+    "data_integrity": [
+        "data_integrity_proof_configuration",
+        "data_integrity_transformed_document",
+        "data_integrity_hash_data",
+        "data_integrity_hash_data_hex",
+        "data_integrity_create_proof",
+        "data_integrity_verify_proof",
+    ],
+    "agent_payload_signing": [
+        "jws_encode_protected_header",
+        "jws_decode_protected_header",
+        "jws_sign",
+        "jws_sign_bytes",
+        "jws_verify",
+        "jws_verify_bytes",
+        "agent_card_canonical_payload",
+        "agent_card_sign",
+        "agent_card_verify",
+        "signed_receipt_content_id",
+        "signed_receipt_signature_preimage",
+        "signed_receipt_sign",
+        "signed_receipt_verify",
+        "pq_delegation_canonical_bytes",
+        "pq_delegation_preimage",
+        "pq_delegation_preimage_hex",
+        "pq_delegation_composite_kid",
+        "pq_delegation_sign",
+        "pq_delegation_verify",
+    ],
+    "cborld": [
+        "cborld_encode",
+        "cborld_decode",
+    ],
+}
+
 
 def test_wave1_wrappers_are_exported_and_in_all():
     for operation, symbols in WAVE1_SURFACE.items():
@@ -141,6 +205,18 @@ def test_wave1_wrappers_are_exported_and_in_all():
             assert has_symbol(symbol), f"{operation}: missing {symbol}"
             top = symbol.split(".")[0]
             assert top in canon.__all__, f"{operation}: {top} missing from __all__"
+
+
+def test_wave2_wrappers_are_exported_and_in_all():
+    for operation, symbols in WAVE2_SURFACE.items():
+        for symbol in symbols:
+            assert has_symbol(symbol), f"{operation}: missing {symbol}"
+            assert symbol in canon.__all__, f"{operation}: {symbol} missing from __all__"
+    # The signing operation ids name rows of the shared parity matrix as
+    # pinned here; the `cborld` row is added by a later conformance
+    # revision (moxml/conformance#35) and is checked once the pin moves.
+    operation_ids = {operation["id"] for operation in MANIFEST["operations"]}
+    assert {"cose", "data_integrity", "agent_payload_signing"} <= operation_ids
 
 
 def test_shipped_symbols_are_in_all():

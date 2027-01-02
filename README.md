@@ -231,6 +231,26 @@ canon.jws_signing_input_bytes('{"alg":"ES256"}', b"raw payload octets")
 canon.agent_payload.cbor_canonical_form(bytes.fromhex("a2616202616101"))  # b'\xa2aa\x01ab\x02'
 canon.cbor_digest(claim_bytes)
 canon.base64url(b"foo")                           # Zm9v
+
+# Wave-2 signing preimages and CBOR-LD (flat top-level exports under their
+# canon-rs names). Create/verify helpers take the pluggable non-cryptographic
+# "test" backend for structural round-trips; verification results are JSON
+# text, matching the wasm face.
+import json
+message = canon.cose_sign1_create(
+    b"This is the content.", bytes.fromhex("a201270300"), b"smoke-cose-key",
+    tagged=True, backend="test",
+)
+json.loads(canon.cose_sign1_verify(message, public_key, backend="test"))
+# {"valid": true, "reason": null}
+canon.c2pa_claim_digest(bytes.fromhex("a1616101"))
+canon.scitt_inclusion_proof_content(8, 7, ["02" * 32, "03" * 32])
+canon.data_integrity_hash_data_hex(document, proof_options, "eddsa-jcs-2022")
+canon.jws_encode_protected_header('{"alg":"EdDSA","kid":"key-1"}')  # base64url(JCS(header))
+canon.agent_card_canonical_payload('{"name":"Agent","version":"1.0"}')
+canon.pq_delegation_composite_kid(ed25519_public_hex, ml_dsa_65_public_hex)
+canon.cborld_encode('{"@context":{"foo":"ex:foo"},"foo":"bar"}')    # tag-51997 bytes
+canon.cborld_decode(payload)                                        # compact JSON-LD text
 ```
 
 ## Surface
@@ -445,6 +465,109 @@ canon.base64url(b"foo")                           # Zm9v
   `canon.jwk_thumbprint_preimage`, `canon.jwk_thumbprint`,
   `canon.base64url`). JSON arguments accept `str` or UTF-8 `bytes`; byte
   arguments accept `bytes` or `bytearray`.
+- **Wave-2 signing preimages (canon-py#23)** — flat top-level exports
+  mirroring the canon-rs wasm face under the exact canon-rs names. The
+  create/verify helpers take `backend=""` (or `"test"`), the pluggable
+  non-cryptographic test backend for structural round-trips and tamper
+  tests (canon performs no key management or cryptography); verification
+  functions return JSON text, e.g. `{"valid": true, "reason": null}`.
+  Text arguments accept `str` or UTF-8 `bytes`; binary arguments accept
+  `bytes` or `bytearray`; JSON-text option arguments accept a JSON string,
+  a `dict`/`list`, or `None`; hex path arguments are a sequence of strings.
+  - **COSE_Sign1** (`cose_*`): `cose_sig_structure(payload,
+    protected_header_bytes, external_aad=None)`,
+    `cose_protected_header_encode(header_cbor)`,
+    `cose_sign1_create(payload, protected_header_cbor, private_key,
+    unprotected_header_cbor=None, external_aad=None, detached=False,
+    tagged=False, backend="")`, `cose_sign1_verify(message, public_key,
+    external_aad=None, backend="")`, `cose_sign1_verify_detached(message,
+    public_key, payload, external_aad=None, backend="")`.
+  - **C2PA 2.2 claims** (`c2pa_*`): `c2pa_claim_cbor(claim_cbor)`,
+    `c2pa_claim_digest(claim_cbor)`, `c2pa_sig_structure(claim_cbor,
+    protected_header_cbor=None)`, `c2pa_sign_claim(claim_cbor,
+    protected_header_cbor, private_key, unprotected_header_cbor=None,
+    backend="")`, `c2pa_verify_claim(claim_cbor, signature, public_key,
+    backend="")`.
+  - **SCITT signed statements and RFC 9162 receipts** (`scitt_*`):
+    `scitt_inclusion_proof_content(tree_size, leaf_index,
+    inclusion_path_hex)`, `scitt_consistency_proof_content(tree_size_1,
+    tree_size_2, consistency_path_hex)`,
+    `scitt_signed_statement_sig_structure(payload, issuer, subject,
+    protected_header_cbor, cwt_claims_cbor=None, external_aad=None)`,
+    `scitt_signed_statement(payload, issuer, subject,
+    protected_header_cbor, private_key, cwt_claims_cbor=None,
+    detached=False, external_aad=None, backend="")`,
+    `scitt_verify_signed_statement(message, public_key,
+    external_aad=None, backend="")`,
+    `scitt_verify_signed_statement_detached(message, public_key, payload,
+    external_aad=None, backend="")`,
+    `scitt_inclusion_receipt_sig_structure(root, issuer, subject,
+    protected_header_cbor, tree_size, leaf_index, inclusion_path_hex,
+    cwt_claims_cbor=None, external_aad=None)`,
+    `scitt_consistency_receipt_sig_structure(newer_root, issuer, subject,
+    protected_header_cbor, tree_size_1, tree_size_2,
+    consistency_path_hex, cwt_claims_cbor=None, external_aad=None)`,
+    `scitt_inclusion_receipt(root, issuer, subject, protected_header_cbor,
+    private_key, tree_size, leaf_index, inclusion_path_hex,
+    cwt_claims_cbor=None, detached=False, external_aad=None, backend="")`,
+    `scitt_consistency_receipt(newer_root, issuer, subject,
+    protected_header_cbor, private_key, tree_size_1, tree_size_2,
+    consistency_path_hex, cwt_claims_cbor=None, detached=False,
+    external_aad=None, backend="")`, `scitt_verify_receipt(receipt,
+    public_key, external_aad=None, backend="")`,
+    `scitt_verify_receipt_detached(receipt, public_key, root,
+    external_aad=None, backend="")`.
+  - **W3C Data Integrity 1.1 proofs** (`data_integrity_*`):
+    `data_integrity_proof_configuration(document, proof_options,
+    cryptosuite="", contexts_json=None)`,
+    `data_integrity_transformed_document(document, cryptosuite,
+    contexts_json=None)`, `data_integrity_hash_data(document,
+    proof_options, cryptosuite="", contexts_json=None)`,
+    `data_integrity_hash_data_hex(document, proof_options, cryptosuite="",
+    contexts_json=None)`, `data_integrity_create_proof(document,
+    proof_options, private_key, cryptosuite="", contexts_json=None,
+    backend="")` (returns the proof JSON text),
+    `data_integrity_verify_proof(document, public_key, contexts_json=None,
+    backend="")` (returns JSON with `verified`, `cryptosuite`, `reason`,
+    `proof_configuration`, `transformed_document`, `hash_data_hex`,
+    `proof_bytes_hex` and `verified_document`). `contexts_json` is the
+    static offline context map (URL to context document) and accepts a
+    dict.
+  - **JWS, A2A Agent Cards, signed receipts and PQ delegation**:
+    `jws_encode_protected_header(header_json)`,
+    `jws_decode_protected_header(encoded)`, `jws_sign(header_json,
+    payload_json, private_key, backend="", alg="")`,
+    `jws_sign_bytes(header_json, payload, private_key, backend="",
+    alg="")`, `jws_verify(protected_header, payload_json, signature,
+    public_key, backend="")`, `jws_verify_bytes(protected_header, payload,
+    signature, public_key, backend="")`,
+    `agent_card_canonical_payload(card_json)`, `agent_card_sign(card_json,
+    protected_header_json, private_key, unprotected_header_json="",
+    backend="", alg="")`, `agent_card_verify(card_json, signature_json,
+    public_key, backend="")`, `signed_receipt_content_id(receipt_json)`,
+    `signed_receipt_signature_preimage(receipt_json)`,
+    `signed_receipt_sign(receipt_json, private_key, kid,
+    signer_public_key="", alg="", backend="")`,
+    `signed_receipt_verify(receipt_json, did_documents_json=None,
+    trusted_public_keys_json=None, backend="")` (returns JSON `code`,
+    `result`, `reason`), `pq_delegation_canonical_bytes(envelope_json)`,
+    `pq_delegation_preimage(envelope_json)`,
+    `pq_delegation_preimage_hex(envelope_json)`,
+    `pq_delegation_composite_kid(ed25519_public_key_hex,
+    ml_dsa_65_public_key_hex)`, `pq_delegation_sign(envelope_json,
+    ed25519_private_key, ml_dsa_65_private_key, backend="")`,
+    `pq_delegation_verify(envelope_json, ed25519_public_key_hex,
+    ml_dsa_65_public_key_hex, verification_time, backend="")` (returns
+    `VALID`, `MALFORMED`, `KID_MISMATCH`, `SIGNATURE_INVALID` or
+    `EXPIRED`; `verification_time` is an integer Unix timestamp).
+- **CBOR-LD 1.0** — `cborld_encode(document, options_json=None)` returns
+  the tag-51997 CBOR-LD payload bytes and `cborld_decode(payload,
+  options_json=None)` returns the JSON-LD document as compact JSON text.
+  `options_json` is the options object (`registry_entry`,
+  `registry_entry_id`, `registry`, `contexts`, `type_tables`) as a JSON
+  string or dict, or `None` for the defaults (published registry entry 1,
+  no remote contexts). Remote contexts are refused: supply them in
+  `contexts` (a static offline loader; canon performs no network access).
 
 `content`, `first`, `second` and the patch/merge arguments accept `str`
 or UTF-8 `bytes` (CBOR and `agent_payload` byte inputs accept `bytes` or

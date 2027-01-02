@@ -23,13 +23,14 @@ version = "0.1.5"
 dependencies = [
  "canon-rs",
  "pyo3",
+ "serde_json",
 ]
 
 [[package]]
 name = "canon-rs"
-version = "0.1.13"
+version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d67f6711d5a9c9148e21e96827c2a204542b6a51b5dfd340edfbf33d42a3c23"
+checksum = "921953c1fefef13f64efb7698c54f9b670a521b57672050dd4da076ccca21ff6"
 dependencies = [
  "leptris",
  "serde_json",
