@@ -725,7 +725,7 @@ declared, so those cases are reported as capability skips rather than
 false passes or failures.
 
 The corpus is pinned by `scripts/fetch-conformance-corpus.sh`
-(`CONFORMANCE_REF=c260220490df450f05d5379a3f0995c0564f5fd5`, corpus 0.1.0,
+(`CONFORMANCE_REF=17fbe6c21a99274dc9d63e5f22c338ff2393e849`, corpus 0.1.0,
 digest `sha256:5d802a81a0cf26956d6036c81c46abfafc75cc6b635346721df3f32b20556a11`,
 954 cases and 36 hazard cases), which extracts to `vendor/conformance` and records the pin in
 `vendor/.pin-conformance-corpus.json`. Run the report locally with:
