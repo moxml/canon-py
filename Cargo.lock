@@ -19,7 +19,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "canon-py"
-version = "0.1.6"
+version = "0.4.0"
 dependencies = [
  "canon-rs",
  "pyo3",
@@ -28,9 +28,9 @@ dependencies = [
 
 [[package]]
 name = "canon-rs"
-version = "0.1.15"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "921953c1fefef13f64efb7698c54f9b670a521b57672050dd4da076ccca21ff6"
+checksum = "08f477ce5771d15e869b1eba612325876574e109c4a3350ff3d8b297555f546f"
 dependencies = [
  "leptris",
  "serde_json",
@@ -391,9 +391,9 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "teptris"
-version = "0.4.11"
+version = "0.4.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12e879186d2b27dbe518b0869281bbf1360b818396d9e9743347eaf3cf69ccb8"
+checksum = "6e678521549601c28edce4a2eeec97199d64aea15bb41cf0b9bb9561048e72a2"
 dependencies = [
  "cc",
 ]

@@ -1,6 +1,6 @@
 [package]
 name = "canon-py"
-version = "0.1.6"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.85"
 license = "MIT"
@@ -18,7 +18,7 @@ crate-type = ["cdylib"]
 # per language. The vendored feature compiles libleptris and libyeptris
 # from their bundled sources, so the wheels carry the engines and the
 # user has nothing to install.
-canon-rs = { version = "0.1.15", default-features = false, features = ["vendored"] }
+canon-rs = { version = "0.4.0", default-features = false, features = ["vendored"] }
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
 # Verification results are JSON text (the same shape the wasm face
 # returns); serde_json is already a canon-rs dependency.
