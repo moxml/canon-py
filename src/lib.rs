@@ -12,20 +12,36 @@
 //! Patch), the structural three-way merge (JSON, YAML, TOML, XML and
 //! HTML), deterministic CBOR (RFC 8949 Section 4.2.1), RDF Dataset
 //! Canonicalization 1.0 (RDFC-1.0 for N-Quads), JSON-LD 1.1 expansion
-//! to RDF, YAML multi-document streams and JSON Lines, and the agent
+//! to RDF, YAML multi-document streams and JSON Lines, the agent
 //! payload signing-preimage helpers (RFC 8785 JCS, RFC 7638 JWK
-//! thumbprint, RFC 7515 JWS signing input) live in Rust and are bound
-//! here, never re-ported. Every conversion is Python-object shaping;
-//! every canon-rs failure is the contract's typed error raised as
-//! `ValueError`.
+//! thumbprint, RFC 7515 JWS signing input), the wave-2 signing preimage
+//! surfaces (COSE_Sign1, C2PA claims, SCITT signed statements and
+//! receipts, W3C Data Integrity, JWS, A2A Agent Cards and signed
+//! receipts, PQ hybrid delegations) and CBOR-LD 1.0 encoding/decoding
+//! live in Rust and are bound here, never re-ported. Every conversion is
+//! Python-object shaping; every canon-rs failure is the contract's typed
+//! error raised as `ValueError`.
+
+use std::collections::BTreeMap;
 
 use canon_rs::agent_payload as rs_agent_payload;
+use canon_rs::agent_payload::{
+    agent_card as rs_agent_card, jws as rs_jws, pq_delegation as rs_pq_delegation,
+    signed_receipt as rs_signed_receipt,
+};
+use canon_rs::cbor as rs_cbor;
+use canon_rs::cbor::CborValue;
+use canon_rs::cborld::{self as rs_cborld, CborldOptions as RsCborldOptions};
+use canon_rs::cose::{c2pa as rs_c2pa, scitt as rs_scitt, sign1 as rs_sign1};
+use canon_rs::data_integrity as rs_data_integrity;
+use canon_rs::data_integrity::DataIntegrityOptions as RsDataIntegrityOptions;
 use canon_rs::merge::{
     merge_with_options as rs_merge_with_options, MergeOptions as RsMergeOptions,
     MergeResult as RsMergeResult,
 };
 use canon_rs::multidoc::JsonlOptions as RsJsonlOptions;
 use canon_rs::patch::{self as rs_patch, PatchValue};
+use canon_rs::signing::{Backend, TestBackend};
 use canon_rs::{
     canonical_bytes as rs_canonical_bytes, canonical_digest as rs_canonical_digest,
     canonical_form_with as rs_canonical_form_with,
@@ -2396,6 +2412,1355 @@ fn register_agent_payload(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Wave-2 signing preimages and CBOR-LD (moxml/canon-py#23)
+// ---------------------------------------------------------------------------
+//
+// The Python surface mirrors the canon-rs wasm face (src/wasmface.rs):
+// flat top-level exports under the exact canon-rs function names, the
+// same argument and return conventions, the pluggable non-cryptographic
+// "test" backend for structural round-trips and JSON-text verification
+// results. `jws_signing_input` / `jws_signing_input_bytes` are already
+// the agent-payload bindings above.
+
+static WAVE2_TEST_BACKEND: TestBackend = TestBackend;
+
+/// Resolves the signature backend name: `""` or `"test"` selects the
+/// non-cryptographic test backend; every other name is refused.
+fn wave2_backend(name: &str) -> PyResult<&'static dyn Backend> {
+    match name {
+        "" | "test" => Ok(&WAVE2_TEST_BACKEND),
+        other => Err(PyValueError::new_err(format!(
+            "unsupported signature backend '{other}' (available: test)"
+        ))),
+    }
+}
+
+/// Optional binary argument: `None` (the default) is the empty byte
+/// string, otherwise `bytes` or `bytearray`.
+fn optional_binary(input: Option<&Bound<'_, PyAny>>, name: &str) -> PyResult<Vec<u8>> {
+    match input {
+        None => Ok(Vec::new()),
+        Some(value) if value.is_none() => Ok(Vec::new()),
+        Some(value) => binary_input(value, name),
+    }
+}
+
+/// JSON-text option argument: `None` or `""` is the default; a `str`
+/// (or UTF-8 `bytes`) is used verbatim; a `dict` or `list` is serialized
+/// with Python's `json.dumps`.
+fn optional_json_text(
+    py: Python<'_>,
+    value: Option<&Bound<'_, PyAny>>,
+    name: &str,
+) -> PyResult<String> {
+    let Some(value) = value else {
+        return Ok(String::new());
+    };
+    if value.is_none() {
+        return Ok(String::new());
+    }
+    if let Ok(text) = value.cast::<PyString>() {
+        return text.to_str().map(str::to_owned);
+    }
+    if let Ok(bytes) = value.cast::<PyBytes>() {
+        return String::from_utf8(bytes.as_bytes().to_vec())
+            .map_err(|error| PyValueError::new_err(format!("{name} is not valid UTF-8: {error}")));
+    }
+    if value.cast::<PyDict>().is_ok() || value.cast::<PyList>().is_ok() {
+        let dumped = py.import("json")?.getattr("dumps")?.call1((value,))?;
+        return dumped.extract::<String>();
+    }
+    Err(PyTypeError::new_err(format!(
+        "{name} must be str, dict, list or None"
+    )))
+}
+
+/// A sequence of hex strings (a path of Merkle sibling hashes). A bare
+/// string is refused so it is not silently split into characters.
+fn path_hex_from(value: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<String>> {
+    if value.cast::<PyString>().is_ok() {
+        return Err(PyTypeError::new_err(format!(
+            "{name} must be a sequence of hex strings (e.g. ['ab', 'cd']), not a single string"
+        )));
+    }
+    value
+        .extract::<Vec<String>>()
+        .map_err(|_| PyTypeError::new_err(format!("{name} must be a sequence of hex strings")))
+}
+
+fn wave2_cbor_map_or_empty(bytes: &[u8], label: &str) -> PyResult<CborValue> {
+    if bytes.is_empty() {
+        return Ok(CborValue::map(Vec::new()));
+    }
+    let parsed = rs_cbor::parse(bytes)
+        .map_err(|error| PyValueError::new_err(format!("{label}: {error}")))?;
+    if !matches!(parsed, CborValue::Map(_)) {
+        return Err(PyValueError::new_err(format!("{label} must be a CBOR map")));
+    }
+    Ok(parsed)
+}
+
+fn wave2_cbor_map_required(bytes: &[u8], label: &str) -> PyResult<CborValue> {
+    if bytes.is_empty() {
+        return Err(PyValueError::new_err(format!("{label} must be a CBOR map")));
+    }
+    wave2_cbor_map_or_empty(bytes, label)
+}
+
+fn wave2_cbor_map_optional(bytes: &[u8], label: &str) -> PyResult<Option<CborValue>> {
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(wave2_cbor_map_required(bytes, label)?))
+}
+
+fn wave2_path_hex(entries: &[String]) -> PyResult<Vec<Vec<u8>>> {
+    entries
+        .iter()
+        .map(|entry| {
+            rs_data_integrity::multibase::decode_hex(entry)
+                .map_err(|error| PyValueError::new_err(format!("invalid path hex: {error}")))
+        })
+        .collect()
+}
+
+fn wave2_verify_params<'a>(
+    public_key: &'a [u8],
+    external_aad: &'a [u8],
+    payload: Option<&'a [u8]>,
+) -> rs_sign1::VerifyParams<'a> {
+    rs_sign1::VerifyParams {
+        public_key: if public_key.is_empty() {
+            None
+        } else {
+            Some(public_key)
+        },
+        key_resolver: None,
+        payload,
+        external_aad,
+        expected_alg: None,
+    }
+}
+
+fn wave2_verification_json(result: &rs_sign1::VerificationResult) -> String {
+    serde_json::json!({
+        "valid": result.valid,
+        "reason": result.reason,
+    })
+    .to_string()
+}
+
+fn wave2_claim_verification_json(result: &rs_c2pa::ClaimVerificationResult) -> String {
+    serde_json::json!({
+        "valid": result.valid,
+        "reason": result.reason,
+    })
+    .to_string()
+}
+
+// -- CBOR-LD 1.0 encode/decode (moxml/canon#528) ----------------------------
+
+fn wave2_cborld_options(
+    py: Python<'_>,
+    options_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<RsCborldOptions> {
+    let text = optional_json_text(py, options_json, "options_json")?;
+    if text.trim().is_empty() {
+        return Ok(RsCborldOptions::default());
+    }
+    RsCborldOptions::from_json(&text).map_err(canon_err)
+}
+
+/// Encodes a JSON-LD document as a CBOR-LD 1.0 payload.
+///
+/// `options_json` is the options object (`registry_entry`,
+/// `registry_entry_id`, `registry`, `contexts`, `type_tables`) as a JSON
+/// string or a dict, or `None` for the defaults (published registry
+/// entry 1, no remote contexts). Returns the tagged payload bytes
+/// (tag 51997).
+#[pyfunction]
+#[pyo3(name = "cborld_encode", signature = (document, options_json = None))]
+fn wave2_cborld_encode(
+    py: Python<'_>,
+    document: &Bound<'_, PyAny>,
+    options_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Vec<u8>> {
+    let document = content_text(document, "document")?;
+    let options = wave2_cborld_options(py, options_json)?;
+    rs_cborld::encode(&document, &options).map_err(canon_err)
+}
+
+/// Decodes a CBOR-LD 1.0 payload to its JSON-LD document as compact
+/// JSON text. `options_json` is the options object as a JSON string or a
+/// dict, or `None` for the defaults.
+#[pyfunction]
+#[pyo3(name = "cborld_decode", signature = (payload, options_json = None))]
+fn wave2_cborld_decode(
+    py: Python<'_>,
+    payload: &Bound<'_, PyAny>,
+    options_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<String> {
+    let payload = binary_input(payload, "payload")?;
+    let options = wave2_cborld_options(py, options_json)?;
+    rs_cborld::decode_json(&payload, &options).map_err(canon_err)
+}
+
+// -- COSE_Sign1 (#64) -------------------------------------------------------
+
+/// RFC 9052 Section 4.4 `Sig_structure` bytes (deterministic CBOR) for a
+/// payload, exact protected-header bytes and external AAD. `external_aad`
+/// defaults to empty bytes.
+#[pyfunction]
+#[pyo3(name = "cose_sig_structure", signature = (payload, protected_header_bytes, external_aad = None))]
+fn wave2_cose_sig_structure(
+    payload: &Bound<'_, PyAny>,
+    protected_header_bytes: &Bound<'_, PyAny>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Vec<u8>> {
+    let payload = binary_input(payload, "payload")?;
+    let protected = binary_input(protected_header_bytes, "protected_header_bytes")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    rs_sign1::sig_structure(&payload, &protected, &external_aad).map_err(canon_err)
+}
+
+/// Serializes a CBOR header map deterministically for a COSE protected
+/// header (an empty map serializes to zero bytes).
+#[pyfunction]
+#[pyo3(name = "cose_protected_header_encode", signature = (header_cbor,))]
+fn wave2_cose_protected_header_encode(header_cbor: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
+    let bytes = binary_input(header_cbor, "header_cbor")?;
+    let header = wave2_cbor_map_or_empty(&bytes, "protected header")?;
+    rs_sign1::encode_protected_header(&header).map_err(canon_err)
+}
+
+/// Builds and signs a COSE_Sign1 message through the pluggable test
+/// backend (no cryptography; structure/tamper testing only).
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+#[pyo3(
+    name = "cose_sign1_create",
+    signature = (payload, protected_header_cbor, private_key, unprotected_header_cbor = None, external_aad = None, detached = false, tagged = false, backend = "")
+)]
+fn wave2_cose_sign1_create(
+    payload: &Bound<'_, PyAny>,
+    protected_header_cbor: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    unprotected_header_cbor: Option<&Bound<'_, PyAny>>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    detached: bool,
+    tagged: bool,
+    backend: &str,
+) -> PyResult<Vec<u8>> {
+    let backend = wave2_backend(backend)?;
+    let payload = binary_input(payload, "payload")?;
+    let protected_header_cbor = binary_input(protected_header_cbor, "protected_header_cbor")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let unprotected_header_cbor =
+        optional_binary(unprotected_header_cbor, "unprotected_header_cbor")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let protected = wave2_cbor_map_or_empty(&protected_header_cbor, "protected header")?;
+    let unprotected = wave2_cbor_map_or_empty(&unprotected_header_cbor, "unprotected header")?;
+    let params = rs_sign1::Sign1Params::new(&payload, &protected, &private_key)
+        .unprotected_header(&unprotected)
+        .external_aad(&external_aad)
+        .detached(detached)
+        .tagged(tagged);
+    rs_sign1::create(&params, backend).map_err(canon_err)
+}
+
+/// Verifies a COSE_Sign1 message (attached payload) and returns JSON
+/// `{"valid": bool, "reason": str | null}`.
+#[pyfunction]
+#[pyo3(name = "cose_sign1_verify", signature = (message, public_key, external_aad = None, backend = ""))]
+fn wave2_cose_sign1_verify(
+    message: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let message = binary_input(message, "message")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let params = wave2_verify_params(&public_key, &external_aad, None);
+    let result = rs_sign1::verify(&message, &params, backend);
+    Ok(wave2_verification_json(&result))
+}
+
+/// Verifies a detached COSE_Sign1 message with the supplied `payload`
+/// and returns JSON `{"valid": bool, "reason": str | null}`.
+#[pyfunction]
+#[pyo3(name = "cose_sign1_verify_detached", signature = (message, public_key, payload, external_aad = None, backend = ""))]
+fn wave2_cose_sign1_verify_detached(
+    message: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    payload: &Bound<'_, PyAny>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let message = binary_input(message, "message")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let payload = binary_input(payload, "payload")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let params = wave2_verify_params(&public_key, &external_aad, Some(&payload));
+    let result = rs_sign1::verify(&message, &params, backend);
+    Ok(wave2_verification_json(&result))
+}
+
+// -- C2PA 2.2 claims (#64) --------------------------------------------------
+
+/// Deterministic CBOR of a C2PA claim map (RFC 8949 Section 4.2.1).
+#[pyfunction]
+#[pyo3(name = "c2pa_claim_cbor", signature = (claim_cbor,))]
+fn wave2_c2pa_claim_cbor(claim_cbor: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
+    let bytes = binary_input(claim_cbor, "claim_cbor")?;
+    let claim = wave2_cbor_map_required(&bytes, "claim")?;
+    rs_c2pa::claim_cbor(&claim).map_err(canon_err)
+}
+
+/// Lowercase SHA-256 hex digest of the deterministic C2PA claim CBOR.
+#[pyfunction]
+#[pyo3(name = "c2pa_claim_digest", signature = (claim_cbor,))]
+fn wave2_c2pa_claim_digest(claim_cbor: &Bound<'_, PyAny>) -> PyResult<String> {
+    let bytes = binary_input(claim_cbor, "claim_cbor")?;
+    let claim = wave2_cbor_map_required(&bytes, "claim")?;
+    rs_c2pa::claim_digest(&claim).map_err(canon_err)
+}
+
+/// The C2PA `Sig_structure` preimage bytes.
+#[pyfunction]
+#[pyo3(name = "c2pa_sig_structure", signature = (claim_cbor, protected_header_cbor = None))]
+fn wave2_c2pa_sig_structure(
+    claim_cbor: &Bound<'_, PyAny>,
+    protected_header_cbor: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Vec<u8>> {
+    let claim_bytes = binary_input(claim_cbor, "claim_cbor")?;
+    let protected_bytes = optional_binary(protected_header_cbor, "protected_header_cbor")?;
+    let claim = wave2_cbor_map_required(&claim_bytes, "claim")?;
+    let header = wave2_cbor_map_or_empty(&protected_bytes, "protected header")?;
+    rs_c2pa::sig_structure(&claim, &header).map_err(canon_err)
+}
+
+/// Signs a C2PA claim as a detached COSE_Sign1_Tagged through the
+/// pluggable test backend.
+#[pyfunction]
+#[pyo3(
+    name = "c2pa_sign_claim",
+    signature = (claim_cbor, protected_header_cbor, private_key, unprotected_header_cbor = None, backend = "")
+)]
+fn wave2_c2pa_sign_claim(
+    claim_cbor: &Bound<'_, PyAny>,
+    protected_header_cbor: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    unprotected_header_cbor: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<Vec<u8>> {
+    let backend = wave2_backend(backend)?;
+    let claim_bytes = binary_input(claim_cbor, "claim_cbor")?;
+    let protected_bytes = binary_input(protected_header_cbor, "protected_header_cbor")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let unprotected_bytes = optional_binary(unprotected_header_cbor, "unprotected_header_cbor")?;
+    let claim = wave2_cbor_map_required(&claim_bytes, "claim")?;
+    let header = wave2_cbor_map_or_empty(&protected_bytes, "protected header")?;
+    let unprotected = wave2_cbor_map_or_empty(&unprotected_bytes, "unprotected header")?;
+    rs_c2pa::sign_claim(&claim, &header, &private_key, Some(&unprotected), backend)
+        .map_err(canon_err)
+}
+
+/// Verifies a C2PA claim signature and returns JSON
+/// `{"valid": bool, "reason": str | null}`.
+#[pyfunction]
+#[pyo3(name = "c2pa_verify_claim", signature = (claim_cbor, signature, public_key, backend = ""))]
+fn wave2_c2pa_verify_claim(
+    claim_cbor: &Bound<'_, PyAny>,
+    signature: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let claim_bytes = binary_input(claim_cbor, "claim_cbor")?;
+    let signature = binary_input(signature, "signature")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let claim = wave2_cbor_map_required(&claim_bytes, "claim")?;
+    let params = wave2_verify_params(&public_key, b"", None);
+    let result = rs_c2pa::verify_claim(&claim, &signature, &params, backend);
+    Ok(wave2_claim_verification_json(&result))
+}
+
+// -- SCITT signed statements and receipts (#64) -----------------------------
+
+/// RFC 9162 inclusion proof content CBOR: `[tree_size, leaf_index,
+/// [hash, ...]]` with the path entries given as hex strings.
+#[pyfunction]
+#[pyo3(name = "scitt_inclusion_proof_content", signature = (tree_size, leaf_index, inclusion_path_hex))]
+fn wave2_scitt_inclusion_proof_content(
+    tree_size: u32,
+    leaf_index: u32,
+    inclusion_path_hex: &Bound<'_, PyAny>,
+) -> PyResult<Vec<u8>> {
+    let path_hex = path_hex_from(inclusion_path_hex, "inclusion_path_hex")?;
+    let path = wave2_path_hex(&path_hex)?;
+    rs_scitt::inclusion_proof_content(u64::from(tree_size), u64::from(leaf_index), &path)
+        .map_err(canon_err)
+}
+
+/// RFC 9162 consistency proof content CBOR: `[tree_size_1, tree_size_2,
+/// [hash, ...]]` with the path entries given as hex strings.
+#[pyfunction]
+#[pyo3(name = "scitt_consistency_proof_content", signature = (tree_size_1, tree_size_2, consistency_path_hex))]
+fn wave2_scitt_consistency_proof_content(
+    tree_size_1: u32,
+    tree_size_2: u32,
+    consistency_path_hex: &Bound<'_, PyAny>,
+) -> PyResult<Vec<u8>> {
+    let path_hex = path_hex_from(consistency_path_hex, "consistency_path_hex")?;
+    let path = wave2_path_hex(&path_hex)?;
+    rs_scitt::consistency_proof_content(u64::from(tree_size_1), u64::from(tree_size_2), &path)
+        .map_err(canon_err)
+}
+
+/// The deterministic `Sig_structure` preimage bytes of a SCITT Signed
+/// Statement.
+#[pyfunction]
+#[pyo3(
+    name = "scitt_signed_statement_sig_structure",
+    signature = (payload, issuer, subject, protected_header_cbor, cwt_claims_cbor = None, external_aad = None)
+)]
+fn wave2_scitt_signed_statement_sig_structure(
+    payload: &Bound<'_, PyAny>,
+    issuer: &Bound<'_, PyAny>,
+    subject: &Bound<'_, PyAny>,
+    protected_header_cbor: &Bound<'_, PyAny>,
+    cwt_claims_cbor: Option<&Bound<'_, PyAny>>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Vec<u8>> {
+    let payload = binary_input(payload, "payload")?;
+    let issuer = content_text(issuer, "issuer")?;
+    let subject = content_text(subject, "subject")?;
+    let protected = binary_input(protected_header_cbor, "protected_header_cbor")?;
+    let claims_bytes = optional_binary(cwt_claims_cbor, "cwt_claims")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let header = wave2_cbor_map_or_empty(&protected, "protected header")?;
+    let claims = wave2_cbor_map_optional(&claims_bytes, "cwt_claims")?;
+    let mut params = rs_scitt::StatementParams::new(&payload, &issuer, &subject, &header)
+        .external_aad(&external_aad);
+    if let Some(claims) = &claims {
+        params = params.cwt_claims(claims);
+    }
+    rs_scitt::signed_statement_sig_structure(&params).map_err(canon_err)
+}
+
+/// Builds and signs a SCITT Signed Statement (`COSE_Sign1_Tagged`)
+/// through the pluggable test backend.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+#[pyo3(
+    name = "scitt_signed_statement",
+    signature = (payload, issuer, subject, protected_header_cbor, private_key, cwt_claims_cbor = None, detached = false, external_aad = None, backend = "")
+)]
+fn wave2_scitt_signed_statement(
+    payload: &Bound<'_, PyAny>,
+    issuer: &Bound<'_, PyAny>,
+    subject: &Bound<'_, PyAny>,
+    protected_header_cbor: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    cwt_claims_cbor: Option<&Bound<'_, PyAny>>,
+    detached: bool,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<Vec<u8>> {
+    let backend = wave2_backend(backend)?;
+    let payload = binary_input(payload, "payload")?;
+    let issuer = content_text(issuer, "issuer")?;
+    let subject = content_text(subject, "subject")?;
+    let protected = binary_input(protected_header_cbor, "protected_header_cbor")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let claims_bytes = optional_binary(cwt_claims_cbor, "cwt_claims")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let header = wave2_cbor_map_or_empty(&protected, "protected header")?;
+    let claims = wave2_cbor_map_optional(&claims_bytes, "cwt_claims")?;
+    let mut params = rs_scitt::StatementParams::new(&payload, &issuer, &subject, &header)
+        .detached(detached)
+        .external_aad(&external_aad);
+    if let Some(claims) = &claims {
+        params = params.cwt_claims(claims);
+    }
+    rs_scitt::signed_statement(&params, &private_key, backend).map_err(canon_err)
+}
+
+/// Verifies a SCITT Signed Statement (attached payload) and returns JSON
+/// `{"valid": bool, "reason": str | null}`.
+#[pyfunction]
+#[pyo3(name = "scitt_verify_signed_statement", signature = (message, public_key, external_aad = None, backend = ""))]
+fn wave2_scitt_verify_signed_statement(
+    message: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let message = binary_input(message, "message")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let params = wave2_verify_params(&public_key, &external_aad, None);
+    let result = rs_scitt::verify_signed_statement_bytes(&message, &params, backend);
+    Ok(wave2_verification_json(&result))
+}
+
+/// Verifies a detached SCITT Signed Statement with the supplied
+/// `payload` and returns JSON `{"valid": bool, "reason": str | null}`.
+#[pyfunction]
+#[pyo3(name = "scitt_verify_signed_statement_detached", signature = (message, public_key, payload, external_aad = None, backend = ""))]
+fn wave2_scitt_verify_signed_statement_detached(
+    message: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    payload: &Bound<'_, PyAny>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let message = binary_input(message, "message")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let payload = binary_input(payload, "payload")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let params = wave2_verify_params(&public_key, &external_aad, Some(&payload));
+    let result = rs_scitt::verify_signed_statement_bytes(&message, &params, backend);
+    Ok(wave2_verification_json(&result))
+}
+
+/// The deterministic `Sig_structure` preimage bytes of an RFC 9162
+/// inclusion receipt.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+#[pyo3(
+    name = "scitt_inclusion_receipt_sig_structure",
+    signature = (root, issuer, subject, protected_header_cbor, tree_size, leaf_index, inclusion_path_hex, cwt_claims_cbor = None, external_aad = None)
+)]
+fn wave2_scitt_inclusion_receipt_sig_structure(
+    root: &Bound<'_, PyAny>,
+    issuer: &Bound<'_, PyAny>,
+    subject: &Bound<'_, PyAny>,
+    protected_header_cbor: &Bound<'_, PyAny>,
+    tree_size: u32,
+    leaf_index: u32,
+    inclusion_path_hex: &Bound<'_, PyAny>,
+    cwt_claims_cbor: Option<&Bound<'_, PyAny>>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Vec<u8>> {
+    let root = binary_input(root, "root")?;
+    let issuer = content_text(issuer, "issuer")?;
+    let subject = content_text(subject, "subject")?;
+    let protected = binary_input(protected_header_cbor, "protected_header_cbor")?;
+    let path_hex = path_hex_from(inclusion_path_hex, "inclusion_path_hex")?;
+    let claims_bytes = optional_binary(cwt_claims_cbor, "cwt_claims")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let header = wave2_cbor_map_or_empty(&protected, "protected header")?;
+    let claims = wave2_cbor_map_optional(&claims_bytes, "cwt_claims")?;
+    let path = wave2_path_hex(&path_hex)?;
+    let mut params = rs_scitt::InclusionReceiptParams::new(
+        &root,
+        &issuer,
+        &subject,
+        &header,
+        u64::from(tree_size),
+        u64::from(leaf_index),
+        &path,
+    )
+    .external_aad(&external_aad);
+    if let Some(claims) = &claims {
+        params = params.cwt_claims(claims);
+    }
+    rs_scitt::inclusion_receipt_sig_structure(&params).map_err(canon_err)
+}
+
+/// The deterministic `Sig_structure` preimage bytes of an RFC 9162
+/// consistency receipt.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+#[pyo3(
+    name = "scitt_consistency_receipt_sig_structure",
+    signature = (newer_root, issuer, subject, protected_header_cbor, tree_size_1, tree_size_2, consistency_path_hex, cwt_claims_cbor = None, external_aad = None)
+)]
+fn wave2_scitt_consistency_receipt_sig_structure(
+    newer_root: &Bound<'_, PyAny>,
+    issuer: &Bound<'_, PyAny>,
+    subject: &Bound<'_, PyAny>,
+    protected_header_cbor: &Bound<'_, PyAny>,
+    tree_size_1: u32,
+    tree_size_2: u32,
+    consistency_path_hex: &Bound<'_, PyAny>,
+    cwt_claims_cbor: Option<&Bound<'_, PyAny>>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Vec<u8>> {
+    let newer_root = binary_input(newer_root, "newer_root")?;
+    let issuer = content_text(issuer, "issuer")?;
+    let subject = content_text(subject, "subject")?;
+    let protected = binary_input(protected_header_cbor, "protected_header_cbor")?;
+    let path_hex = path_hex_from(consistency_path_hex, "consistency_path_hex")?;
+    let claims_bytes = optional_binary(cwt_claims_cbor, "cwt_claims")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let header = wave2_cbor_map_or_empty(&protected, "protected header")?;
+    let claims = wave2_cbor_map_optional(&claims_bytes, "cwt_claims")?;
+    let path = wave2_path_hex(&path_hex)?;
+    let mut params = rs_scitt::ConsistencyReceiptParams::new(
+        &newer_root,
+        &issuer,
+        &subject,
+        &header,
+        u64::from(tree_size_1),
+        u64::from(tree_size_2),
+        &path,
+    )
+    .external_aad(&external_aad);
+    if let Some(claims) = &claims {
+        params = params.cwt_claims(claims);
+    }
+    rs_scitt::consistency_receipt_sig_structure(&params).map_err(canon_err)
+}
+
+/// Builds and signs an RFC 9162 inclusion receipt through the pluggable
+/// test backend.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+#[pyo3(
+    name = "scitt_inclusion_receipt",
+    signature = (root, issuer, subject, protected_header_cbor, private_key, tree_size, leaf_index, inclusion_path_hex, cwt_claims_cbor = None, detached = false, external_aad = None, backend = "")
+)]
+fn wave2_scitt_inclusion_receipt(
+    root: &Bound<'_, PyAny>,
+    issuer: &Bound<'_, PyAny>,
+    subject: &Bound<'_, PyAny>,
+    protected_header_cbor: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    tree_size: u32,
+    leaf_index: u32,
+    inclusion_path_hex: &Bound<'_, PyAny>,
+    cwt_claims_cbor: Option<&Bound<'_, PyAny>>,
+    detached: bool,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<Vec<u8>> {
+    let backend = wave2_backend(backend)?;
+    let root = binary_input(root, "root")?;
+    let issuer = content_text(issuer, "issuer")?;
+    let subject = content_text(subject, "subject")?;
+    let protected = binary_input(protected_header_cbor, "protected_header_cbor")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let path_hex = path_hex_from(inclusion_path_hex, "inclusion_path_hex")?;
+    let claims_bytes = optional_binary(cwt_claims_cbor, "cwt_claims")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let header = wave2_cbor_map_or_empty(&protected, "protected header")?;
+    let claims = wave2_cbor_map_optional(&claims_bytes, "cwt_claims")?;
+    let path = wave2_path_hex(&path_hex)?;
+    let mut params = rs_scitt::InclusionReceiptParams::new(
+        &root,
+        &issuer,
+        &subject,
+        &header,
+        u64::from(tree_size),
+        u64::from(leaf_index),
+        &path,
+    )
+    .detached(detached)
+    .external_aad(&external_aad);
+    if let Some(claims) = &claims {
+        params = params.cwt_claims(claims);
+    }
+    rs_scitt::inclusion_receipt(&params, &private_key, backend).map_err(canon_err)
+}
+
+/// Builds and signs an RFC 9162 consistency receipt through the
+/// pluggable test backend.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+#[pyo3(
+    name = "scitt_consistency_receipt",
+    signature = (newer_root, issuer, subject, protected_header_cbor, private_key, tree_size_1, tree_size_2, consistency_path_hex, cwt_claims_cbor = None, detached = false, external_aad = None, backend = "")
+)]
+fn wave2_scitt_consistency_receipt(
+    newer_root: &Bound<'_, PyAny>,
+    issuer: &Bound<'_, PyAny>,
+    subject: &Bound<'_, PyAny>,
+    protected_header_cbor: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    tree_size_1: u32,
+    tree_size_2: u32,
+    consistency_path_hex: &Bound<'_, PyAny>,
+    cwt_claims_cbor: Option<&Bound<'_, PyAny>>,
+    detached: bool,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<Vec<u8>> {
+    let backend = wave2_backend(backend)?;
+    let newer_root = binary_input(newer_root, "newer_root")?;
+    let issuer = content_text(issuer, "issuer")?;
+    let subject = content_text(subject, "subject")?;
+    let protected = binary_input(protected_header_cbor, "protected_header_cbor")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let path_hex = path_hex_from(consistency_path_hex, "consistency_path_hex")?;
+    let claims_bytes = optional_binary(cwt_claims_cbor, "cwt_claims")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let header = wave2_cbor_map_or_empty(&protected, "protected header")?;
+    let claims = wave2_cbor_map_optional(&claims_bytes, "cwt_claims")?;
+    let path = wave2_path_hex(&path_hex)?;
+    let mut params = rs_scitt::ConsistencyReceiptParams::new(
+        &newer_root,
+        &issuer,
+        &subject,
+        &header,
+        u64::from(tree_size_1),
+        u64::from(tree_size_2),
+        &path,
+    )
+    .detached(detached)
+    .external_aad(&external_aad);
+    if let Some(claims) = &claims {
+        params = params.cwt_claims(claims);
+    }
+    rs_scitt::consistency_receipt(&params, &private_key, backend).map_err(canon_err)
+}
+
+/// Verifies a SCITT or COSE receipt (attached payload) and returns JSON
+/// `{"valid": bool, "reason": str | null}`.
+#[pyfunction]
+#[pyo3(name = "scitt_verify_receipt", signature = (receipt, public_key, external_aad = None, backend = ""))]
+fn wave2_scitt_verify_receipt(
+    receipt: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let receipt = binary_input(receipt, "receipt")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let params = wave2_verify_params(&public_key, &external_aad, None);
+    let result = rs_scitt::verify_receipt(&receipt, &params, backend);
+    Ok(wave2_verification_json(&result))
+}
+
+/// Verifies a detached SCITT or COSE receipt against the Merkle `root`
+/// and returns JSON `{"valid": bool, "reason": str | null}`.
+#[pyfunction]
+#[pyo3(name = "scitt_verify_receipt_detached", signature = (receipt, public_key, root, external_aad = None, backend = ""))]
+fn wave2_scitt_verify_receipt_detached(
+    receipt: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    root: &Bound<'_, PyAny>,
+    external_aad: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let receipt = binary_input(receipt, "receipt")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let root = binary_input(root, "root")?;
+    let external_aad = optional_binary(external_aad, "external_aad")?;
+    let params = wave2_verify_params(&public_key, &external_aad, Some(&root));
+    let result = rs_scitt::verify_receipt(&receipt, &params, backend);
+    Ok(wave2_verification_json(&result))
+}
+
+// -- W3C Data Integrity 1.1 proofs (#65) ------------------------------------
+
+fn wave2_contexts(
+    py: Python<'_>,
+    contexts_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<BTreeMap<String, String>> {
+    let text = optional_json_text(py, contexts_json, "contexts_json")?;
+    if text.trim().is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let value: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|error| PyValueError::new_err(format!("invalid contexts JSON: {error}")))?;
+    let Some(map) = value.as_object() else {
+        return Err(PyValueError::new_err("contexts must be a JSON object"));
+    };
+    let mut contexts = BTreeMap::new();
+    for (url, document) in map {
+        let text = match document {
+            serde_json::Value::String(text) => text.clone(),
+            other => serde_json::to_string(other).map_err(|error| {
+                PyValueError::new_err(format!("invalid context for {url}: {error}"))
+            })?,
+        };
+        contexts.insert(url.clone(), text);
+    }
+    Ok(contexts)
+}
+
+fn wave2_data_integrity_options(
+    py: Python<'_>,
+    cryptosuite: &str,
+    contexts_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<RsDataIntegrityOptions> {
+    let mut options = RsDataIntegrityOptions::with_contexts(wave2_contexts(py, contexts_json)?);
+    if !cryptosuite.is_empty() {
+        options.cryptosuite = Some(cryptosuite.to_string());
+    }
+    Ok(options)
+}
+
+fn wave2_json_value_to_serde(value: &JsonValue) -> PyResult<serde_json::Value> {
+    serde_json::from_str(&canon_rs::jcs_serialize(value).map_err(canon_err)?)
+        .map_err(|error| PyValueError::new_err(format!("cannot convert JSON value: {error}")))
+}
+
+/// Canonical Data Integrity proof configuration (JCS text or canonical
+/// N-Quads). `cryptosuite` may be `""` to take the suite from
+/// `proof_options`; `contexts_json` is the offline context map as a JSON
+/// object string or a dict (default none).
+#[pyfunction]
+#[pyo3(name = "data_integrity_proof_configuration", signature = (document, proof_options, cryptosuite = "", contexts_json = None))]
+fn wave2_data_integrity_proof_configuration(
+    py: Python<'_>,
+    document: &Bound<'_, PyAny>,
+    proof_options: &Bound<'_, PyAny>,
+    cryptosuite: &str,
+    contexts_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<String> {
+    let document = content_text(document, "document")?;
+    let proof_options = content_text(proof_options, "proof_options")?;
+    let options = wave2_data_integrity_options(py, cryptosuite, contexts_json)?;
+    rs_data_integrity::proof_configuration(&document, &proof_options, &options).map_err(canon_err)
+}
+
+/// Canonical transformed unsecured document (JCS text or canonical
+/// N-Quads).
+#[pyfunction]
+#[pyo3(name = "data_integrity_transformed_document", signature = (document, cryptosuite, contexts_json = None))]
+fn wave2_data_integrity_transformed_document(
+    py: Python<'_>,
+    document: &Bound<'_, PyAny>,
+    cryptosuite: &str,
+    contexts_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<String> {
+    let document = content_text(document, "document")?;
+    let options = wave2_data_integrity_options(py, "", contexts_json)?;
+    rs_data_integrity::transformed_document(&document, cryptosuite, &options).map_err(canon_err)
+}
+
+/// The binary Data Integrity signing preimage
+/// (`proofConfigHash || transformedDocumentHash`).
+#[pyfunction]
+#[pyo3(name = "data_integrity_hash_data", signature = (document, proof_options, cryptosuite = "", contexts_json = None))]
+fn wave2_data_integrity_hash_data(
+    py: Python<'_>,
+    document: &Bound<'_, PyAny>,
+    proof_options: &Bound<'_, PyAny>,
+    cryptosuite: &str,
+    contexts_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Vec<u8>> {
+    let document = content_text(document, "document")?;
+    let proof_options = content_text(proof_options, "proof_options")?;
+    let options = wave2_data_integrity_options(py, cryptosuite, contexts_json)?;
+    rs_data_integrity::hash_data(&document, &proof_options, &options).map_err(canon_err)
+}
+
+/// Lowercase hex of the Data Integrity signing preimage.
+#[pyfunction]
+#[pyo3(name = "data_integrity_hash_data_hex", signature = (document, proof_options, cryptosuite = "", contexts_json = None))]
+fn wave2_data_integrity_hash_data_hex(
+    py: Python<'_>,
+    document: &Bound<'_, PyAny>,
+    proof_options: &Bound<'_, PyAny>,
+    cryptosuite: &str,
+    contexts_json: Option<&Bound<'_, PyAny>>,
+) -> PyResult<String> {
+    let document = content_text(document, "document")?;
+    let proof_options = content_text(proof_options, "proof_options")?;
+    let options = wave2_data_integrity_options(py, cryptosuite, contexts_json)?;
+    rs_data_integrity::hash_data_hex(&document, &proof_options, &options).map_err(canon_err)
+}
+
+/// Creates a Data Integrity proof through the pluggable test backend and
+/// returns the proof JSON object as JSON text.
+#[pyfunction]
+#[pyo3(name = "data_integrity_create_proof", signature = (document, proof_options, private_key, cryptosuite = "", contexts_json = None, backend = ""))]
+fn wave2_data_integrity_create_proof(
+    py: Python<'_>,
+    document: &Bound<'_, PyAny>,
+    proof_options: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    cryptosuite: &str,
+    contexts_json: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let document = content_text(document, "document")?;
+    let proof_options = content_text(proof_options, "proof_options")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let options = wave2_data_integrity_options(py, cryptosuite, contexts_json)?;
+    let proof =
+        rs_data_integrity::create_proof(&document, &proof_options, &private_key, backend, &options)
+            .map_err(canon_err)?;
+    canon_rs::jcs_serialize(&proof).map_err(canon_err)
+}
+
+/// Verifies a Data Integrity proof and returns a JSON object with
+/// `verified`, `cryptosuite`, `reason`, the preimage hex values and the
+/// canonical artifacts. An empty `public_key` resolves the `did:key`
+/// Multikey verificationMethod instead.
+#[pyfunction]
+#[pyo3(name = "data_integrity_verify_proof", signature = (document, public_key, contexts_json = None, backend = ""))]
+fn wave2_data_integrity_verify_proof(
+    py: Python<'_>,
+    document: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    contexts_json: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let document = content_text(document, "document")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let options = wave2_data_integrity_options(py, "", contexts_json)?;
+    let public_key = if public_key.is_empty() {
+        None
+    } else {
+        Some(public_key.as_slice())
+    };
+    let result = rs_data_integrity::verify_proof(&document, public_key, None, backend, &options)
+        .map_err(canon_err)?;
+    let verified_document = match &result.verified_document {
+        Some(document) => wave2_json_value_to_serde(document)?,
+        None => serde_json::Value::Null,
+    };
+    Ok(serde_json::json!({
+        "verified": result.verified,
+        "cryptosuite": result.cryptosuite,
+        "reason": result.reason,
+        "proof_configuration": result.proof_configuration,
+        "transformed_document": result.transformed_document,
+        "hash_data_hex": result
+            .hash_data
+            .as_ref()
+            .map(|bytes| rs_data_integrity::multibase::encode_hex(bytes)),
+        "proof_bytes_hex": result
+            .proof_bytes
+            .as_ref()
+            .map(|bytes| rs_data_integrity::multibase::encode_hex(bytes)),
+        "verified_document": verified_document,
+    })
+    .to_string())
+}
+
+// -- JWS, A2A Agent Cards, signed receipts and PQ delegation (#66) ----------
+
+/// Encodes a JWS protected header JSON object as
+/// `base64url(JCS(header))`.
+#[pyfunction]
+#[pyo3(name = "jws_encode_protected_header", signature = (header_json,))]
+fn wave2_jws_encode_protected_header(header_json: &Bound<'_, PyAny>) -> PyResult<String> {
+    let header_json = content_text(header_json, "header_json")?;
+    rs_jws::encode_protected_header(&header_json).map_err(canon_err)
+}
+
+/// Decodes a base64url protected header into its canonical JSON text.
+#[pyfunction]
+#[pyo3(name = "jws_decode_protected_header", signature = (encoded,))]
+fn wave2_jws_decode_protected_header(encoded: &Bound<'_, PyAny>) -> PyResult<String> {
+    let encoded = content_text(encoded, "encoded")?;
+    let header = rs_jws::decode_protected_header(&encoded).map_err(canon_err)?;
+    canon_rs::jcs_serialize(&header).map_err(canon_err)
+}
+
+/// Signs a JWS over a JSON payload through the pluggable test backend
+/// and returns the `{"protected", "signature"}` JSON object.
+#[pyfunction]
+#[pyo3(name = "jws_sign", signature = (header_json, payload_json, private_key, backend = "", alg = ""))]
+fn wave2_jws_sign(
+    header_json: &Bound<'_, PyAny>,
+    payload_json: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    backend: &str,
+    alg: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let header_json = content_text(header_json, "header_json")?;
+    let payload_json = content_text(payload_json, "payload_json")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let expected_alg = if alg.is_empty() { None } else { Some(alg) };
+    let signed = rs_jws::sign(
+        &header_json,
+        &payload_json,
+        &private_key,
+        backend,
+        expected_alg,
+    )
+    .map_err(canon_err)?;
+    signed.to_json().map_err(canon_err)
+}
+
+/// Signs a JWS over raw payload octets through the pluggable test
+/// backend.
+#[pyfunction]
+#[pyo3(name = "jws_sign_bytes", signature = (header_json, payload, private_key, backend = "", alg = ""))]
+fn wave2_jws_sign_bytes(
+    header_json: &Bound<'_, PyAny>,
+    payload: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    backend: &str,
+    alg: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let header_json = content_text(header_json, "header_json")?;
+    let payload = binary_input(payload, "payload")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let expected_alg = if alg.is_empty() { None } else { Some(alg) };
+    let signed = rs_jws::sign_bytes(&header_json, &payload, &private_key, backend, expected_alg)
+        .map_err(canon_err)?;
+    signed.to_json().map_err(canon_err)
+}
+
+/// Verifies a JWS signature over a JSON payload.
+#[pyfunction]
+#[pyo3(name = "jws_verify", signature = (protected_header, payload_json, signature, public_key, backend = ""))]
+fn wave2_jws_verify(
+    protected_header: &Bound<'_, PyAny>,
+    payload_json: &Bound<'_, PyAny>,
+    signature: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    backend: &str,
+) -> PyResult<bool> {
+    let backend = wave2_backend(backend)?;
+    let protected_header = content_text(protected_header, "protected_header")?;
+    let payload_json = content_text(payload_json, "payload_json")?;
+    let signature = content_text(signature, "signature")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let public_key = if public_key.is_empty() {
+        None
+    } else {
+        Some(public_key.as_slice())
+    };
+    rs_jws::verify(
+        &protected_header,
+        &payload_json,
+        &signature,
+        public_key,
+        None,
+        backend,
+        None,
+    )
+    .map_err(canon_err)
+}
+
+/// Verifies a JWS signature over raw payload octets.
+#[pyfunction]
+#[pyo3(name = "jws_verify_bytes", signature = (protected_header, payload, signature, public_key, backend = ""))]
+fn wave2_jws_verify_bytes(
+    protected_header: &Bound<'_, PyAny>,
+    payload: &Bound<'_, PyAny>,
+    signature: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    backend: &str,
+) -> PyResult<bool> {
+    let backend = wave2_backend(backend)?;
+    let protected_header = content_text(protected_header, "protected_header")?;
+    let payload = binary_input(payload, "payload")?;
+    let signature = content_text(signature, "signature")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let public_key = if public_key.is_empty() {
+        None
+    } else {
+        Some(public_key.as_slice())
+    };
+    rs_jws::verify_bytes(
+        &protected_header,
+        &payload,
+        &signature,
+        public_key,
+        None,
+        backend,
+        None,
+    )
+    .map_err(canon_err)
+}
+
+/// The canonical A2A Agent Card payload (JCS of the card without
+/// `signatures`).
+#[pyfunction]
+#[pyo3(name = "agent_card_canonical_payload", signature = (card_json,))]
+fn wave2_agent_card_canonical_payload(card_json: &Bound<'_, PyAny>) -> PyResult<String> {
+    let card_json = content_text(card_json, "card_json")?;
+    rs_agent_card::canonical_payload(&card_json).map_err(canon_err)
+}
+
+/// Creates an A2A `AgentCardSignature` JSON object through the
+/// pluggable test backend.
+#[pyfunction]
+#[pyo3(name = "agent_card_sign", signature = (card_json, protected_header_json, private_key, unprotected_header_json = "", backend = "", alg = ""))]
+fn wave2_agent_card_sign(
+    card_json: &Bound<'_, PyAny>,
+    protected_header_json: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    unprotected_header_json: &str,
+    backend: &str,
+    alg: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let card_json = content_text(card_json, "card_json")?;
+    let protected_header_json = content_text(protected_header_json, "protected_header_json")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let unprotected = if unprotected_header_json.is_empty() {
+        None
+    } else {
+        Some(unprotected_header_json)
+    };
+    let expected_alg = if alg.is_empty() { None } else { Some(alg) };
+    let signature = rs_agent_card::sign(
+        &card_json,
+        &protected_header_json,
+        &private_key,
+        unprotected,
+        backend,
+        expected_alg,
+    )
+    .map_err(canon_err)?;
+    signature.to_json().map_err(canon_err)
+}
+
+/// Verifies an A2A `AgentCardSignature` JSON object against an Agent
+/// Card.
+#[pyfunction]
+#[pyo3(name = "agent_card_verify", signature = (card_json, signature_json, public_key, backend = ""))]
+fn wave2_agent_card_verify(
+    card_json: &Bound<'_, PyAny>,
+    signature_json: &Bound<'_, PyAny>,
+    public_key: &Bound<'_, PyAny>,
+    backend: &str,
+) -> PyResult<bool> {
+    let backend = wave2_backend(backend)?;
+    let card_json = content_text(card_json, "card_json")?;
+    let signature_json = content_text(signature_json, "signature_json")?;
+    let public_key = binary_input(public_key, "public_key")?;
+    let public_key = if public_key.is_empty() {
+        None
+    } else {
+        Some(public_key.as_slice())
+    };
+    rs_agent_card::verify(&card_json, &signature_json, public_key, None, backend).map_err(canon_err)
+}
+
+/// Lowercase hex SHA-256 `content_id` of an A2A signed receipt.
+#[pyfunction]
+#[pyo3(name = "signed_receipt_content_id", signature = (receipt_json,))]
+fn wave2_signed_receipt_content_id(receipt_json: &Bound<'_, PyAny>) -> PyResult<String> {
+    let receipt_json = content_text(receipt_json, "receipt_json")?;
+    rs_signed_receipt::content_id(&receipt_json).map_err(canon_err)
+}
+
+/// The JCS signature preimage of an A2A signed receipt.
+#[pyfunction]
+#[pyo3(name = "signed_receipt_signature_preimage", signature = (receipt_json,))]
+fn wave2_signed_receipt_signature_preimage(receipt_json: &Bound<'_, PyAny>) -> PyResult<String> {
+    let receipt_json = content_text(receipt_json, "receipt_json")?;
+    rs_signed_receipt::signature_preimage(&receipt_json).map_err(canon_err)
+}
+
+/// Signs an A2A signed receipt through the pluggable test backend and
+/// returns the sealed receipt JSON.
+#[pyfunction]
+#[pyo3(name = "signed_receipt_sign", signature = (receipt_json, private_key, kid, signer_public_key = "", alg = "", backend = ""))]
+fn wave2_signed_receipt_sign(
+    receipt_json: &Bound<'_, PyAny>,
+    private_key: &Bound<'_, PyAny>,
+    kid: &str,
+    signer_public_key: &str,
+    alg: &str,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let receipt_json = content_text(receipt_json, "receipt_json")?;
+    let private_key = binary_input(private_key, "private_key")?;
+    let signer_public_key = if signer_public_key.is_empty() {
+        None
+    } else {
+        Some(signer_public_key)
+    };
+    rs_signed_receipt::sign(
+        &receipt_json,
+        &private_key,
+        kid,
+        signer_public_key,
+        alg,
+        backend,
+    )
+    .map_err(canon_err)
+}
+
+/// Verifies an A2A signed receipt and returns JSON
+/// `{"code": ..., "result": ..., "reason": ...}`. `did_documents_json`
+/// maps DIDs to DID documents (a JSON object string or a dict);
+/// `trusted_public_keys_json` is a JSON array of base64 ML-DSA-65 public
+/// keys (empty means none; a JSON array string or a list).
+#[pyfunction]
+#[pyo3(name = "signed_receipt_verify", signature = (receipt_json, did_documents_json = None, trusted_public_keys_json = None, backend = ""))]
+fn wave2_signed_receipt_verify(
+    py: Python<'_>,
+    receipt_json: &Bound<'_, PyAny>,
+    did_documents_json: Option<&Bound<'_, PyAny>>,
+    trusted_public_keys_json: Option<&Bound<'_, PyAny>>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let receipt_json = content_text(receipt_json, "receipt_json")?;
+    let did_documents_json = optional_json_text(py, did_documents_json, "did_documents_json")?;
+    let trusted_public_keys_json =
+        optional_json_text(py, trusted_public_keys_json, "trusted_public_keys_json")?;
+    let mut did_documents = BTreeMap::new();
+    if !did_documents_json.trim().is_empty() {
+        let value: serde_json::Value =
+            serde_json::from_str(&did_documents_json).map_err(|error| {
+                PyValueError::new_err(format!("invalid did_documents JSON: {error}"))
+            })?;
+        let Some(map) = value.as_object() else {
+            return Err(PyValueError::new_err("did_documents must be a JSON object"));
+        };
+        for (did, document) in map {
+            let text = match document {
+                serde_json::Value::String(text) => text.clone(),
+                other => serde_json::to_string(other).map_err(|error| {
+                    PyValueError::new_err(format!("invalid DID document for {did}: {error}"))
+                })?,
+            };
+            did_documents.insert(did.clone(), text);
+        }
+    }
+    let mut trusted_keys = None;
+    if !trusted_public_keys_json.trim().is_empty() {
+        let value: serde_json::Value =
+            serde_json::from_str(&trusted_public_keys_json).map_err(|error| {
+                PyValueError::new_err(format!("invalid trusted_public_keys JSON: {error}"))
+            })?;
+        let Some(array) = value.as_array() else {
+            return Err(PyValueError::new_err(
+                "trusted_public_keys must be a JSON array",
+            ));
+        };
+        let mut keys = Vec::with_capacity(array.len());
+        for entry in array {
+            keys.push(
+                entry
+                    .as_str()
+                    .ok_or_else(|| {
+                        PyValueError::new_err("trusted_public_keys entries must be strings")
+                    })?
+                    .to_string(),
+            );
+        }
+        trusted_keys = Some(keys);
+    }
+    let result = rs_signed_receipt::verify(
+        &receipt_json,
+        &did_documents,
+        trusted_keys.as_deref(),
+        None,
+        backend,
+    );
+    Ok(serde_json::json!({
+        "code": result.code(),
+        "result": result.result.as_str(),
+        "reason": result.reason,
+    })
+    .to_string())
+}
+
+/// The JCS bytes of a PQ hybrid delegation envelope without
+/// `signatures`.
+#[pyfunction]
+#[pyo3(name = "pq_delegation_canonical_bytes", signature = (envelope_json,))]
+fn wave2_pq_delegation_canonical_bytes(envelope_json: &Bound<'_, PyAny>) -> PyResult<String> {
+    let envelope_json = content_text(envelope_json, "envelope_json")?;
+    rs_pq_delegation::canonical_bytes(&envelope_json).map_err(canon_err)
+}
+
+/// The binary PQ hybrid delegation signing preimage.
+#[pyfunction]
+#[pyo3(name = "pq_delegation_preimage", signature = (envelope_json,))]
+fn wave2_pq_delegation_preimage(envelope_json: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
+    let envelope_json = content_text(envelope_json, "envelope_json")?;
+    rs_pq_delegation::preimage(&envelope_json).map_err(canon_err)
+}
+
+/// The lowercase hex form of the PQ hybrid delegation signing preimage.
+#[pyfunction]
+#[pyo3(name = "pq_delegation_preimage_hex", signature = (envelope_json,))]
+fn wave2_pq_delegation_preimage_hex(envelope_json: &Bound<'_, PyAny>) -> PyResult<String> {
+    let envelope_json = content_text(envelope_json, "envelope_json")?;
+    rs_pq_delegation::preimage_hex(&envelope_json).map_err(canon_err)
+}
+
+/// The composite `shake256:` key identifier from hex-encoded Ed25519 and
+/// ML-DSA-65 public keys.
+#[pyfunction]
+#[pyo3(name = "pq_delegation_composite_kid", signature = (ed25519_public_key_hex, ml_dsa_65_public_key_hex))]
+fn wave2_pq_delegation_composite_kid(
+    ed25519_public_key_hex: &str,
+    ml_dsa_65_public_key_hex: &str,
+) -> PyResult<String> {
+    rs_pq_delegation::composite_kid_hex(ed25519_public_key_hex, ml_dsa_65_public_key_hex)
+        .map_err(canon_err)
+}
+
+/// Signs a PQ hybrid delegation envelope through the pluggable test
+/// backend and returns the signed envelope JSON.
+#[pyfunction]
+#[pyo3(name = "pq_delegation_sign", signature = (envelope_json, ed25519_private_key, ml_dsa_65_private_key, backend = ""))]
+fn wave2_pq_delegation_sign(
+    envelope_json: &Bound<'_, PyAny>,
+    ed25519_private_key: &Bound<'_, PyAny>,
+    ml_dsa_65_private_key: &Bound<'_, PyAny>,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let envelope_json = content_text(envelope_json, "envelope_json")?;
+    let ed25519_private_key = binary_input(ed25519_private_key, "ed25519_private_key")?;
+    let ml_dsa_65_private_key = binary_input(ml_dsa_65_private_key, "ml_dsa_65_private_key")?;
+    rs_pq_delegation::sign(
+        &envelope_json,
+        &ed25519_private_key,
+        &ml_dsa_65_private_key,
+        backend,
+    )
+    .map_err(canon_err)
+}
+
+/// Verifies a PQ hybrid delegation envelope and returns the result
+/// string (`VALID`, `MALFORMED`, `KID_MISMATCH`, `SIGNATURE_INVALID` or
+/// `EXPIRED`). `verification_time` is an integer Unix timestamp.
+#[pyfunction]
+#[pyo3(name = "pq_delegation_verify", signature = (envelope_json, ed25519_public_key_hex, ml_dsa_65_public_key_hex, verification_time, backend = ""))]
+fn wave2_pq_delegation_verify(
+    envelope_json: &Bound<'_, PyAny>,
+    ed25519_public_key_hex: &str,
+    ml_dsa_65_public_key_hex: &str,
+    verification_time: f64,
+    backend: &str,
+) -> PyResult<String> {
+    let backend = wave2_backend(backend)?;
+    let envelope_json = content_text(envelope_json, "envelope_json")?;
+    let ed_public =
+        rs_data_integrity::multibase::decode_hex(ed25519_public_key_hex).map_err(|error| {
+            PyValueError::new_err(format!("invalid ed25519 public key hex: {error}"))
+        })?;
+    let ml_public =
+        rs_data_integrity::multibase::decode_hex(ml_dsa_65_public_key_hex).map_err(|error| {
+            PyValueError::new_err(format!("invalid ml_dsa_65 public key hex: {error}"))
+        })?;
+    if !verification_time.is_finite()
+        || verification_time.fract() != 0.0
+        || verification_time.abs() > 9_007_199_254_740_992.0
+    {
+        return Err(PyValueError::new_err(
+            "verification_time must be an integer Unix timestamp",
+        ));
+    }
+    let time = verification_time as i64;
+    let result = rs_pq_delegation::verify(&envelope_json, &ed_public, &ml_public, time, backend);
+    Ok(result.as_str().to_string())
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Difference>()?;
@@ -2462,6 +3827,77 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(agent_payload_jwk_thumbprint_preimage, m)?)?;
     m.add_function(wrap_pyfunction!(agent_payload_jwk_thumbprint, m)?)?;
     m.add_function(wrap_pyfunction!(agent_payload_base64url, m)?)?;
+    // Wave-2 signing preimages and CBOR-LD (moxml/canon-py#23).
+    m.add_function(wrap_pyfunction!(wave2_cborld_encode, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_cborld_decode, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_cose_sig_structure, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_cose_protected_header_encode, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_cose_sign1_create, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_cose_sign1_verify, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_cose_sign1_verify_detached, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_c2pa_claim_cbor, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_c2pa_claim_digest, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_c2pa_sig_structure, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_c2pa_sign_claim, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_c2pa_verify_claim, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_scitt_inclusion_proof_content, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_scitt_consistency_proof_content, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        wave2_scitt_signed_statement_sig_structure,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(wave2_scitt_signed_statement, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_scitt_verify_signed_statement, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        wave2_scitt_verify_signed_statement_detached,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        wave2_scitt_inclusion_receipt_sig_structure,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        wave2_scitt_consistency_receipt_sig_structure,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(wave2_scitt_inclusion_receipt, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_scitt_consistency_receipt, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_scitt_verify_receipt, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_scitt_verify_receipt_detached, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        wave2_data_integrity_proof_configuration,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        wave2_data_integrity_transformed_document,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(wave2_data_integrity_hash_data, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_data_integrity_hash_data_hex, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_data_integrity_create_proof, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_data_integrity_verify_proof, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_jws_encode_protected_header, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_jws_decode_protected_header, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_jws_sign, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_jws_sign_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_jws_verify, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_jws_verify_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_agent_card_canonical_payload, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_agent_card_sign, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_agent_card_verify, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_signed_receipt_content_id, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        wave2_signed_receipt_signature_preimage,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(wave2_signed_receipt_sign, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_signed_receipt_verify, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_pq_delegation_canonical_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_pq_delegation_preimage, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_pq_delegation_preimage_hex, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_pq_delegation_composite_kid, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_pq_delegation_sign, m)?)?;
+    m.add_function(wrap_pyfunction!(wave2_pq_delegation_verify, m)?)?;
     let agent_payload = PyModule::new(m.py(), "agent_payload")?;
     register_agent_payload(&agent_payload)?;
     m.add_submodule(&agent_payload)?;
