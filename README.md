@@ -725,9 +725,9 @@ declared, so those cases are reported as capability skips rather than
 false passes or failures.
 
 The corpus is pinned by `scripts/fetch-conformance-corpus.sh`
-(`CONFORMANCE_REF=e4b9895e5ff141adb0cdfefe66f39f139f126d13`, corpus 0.1.0,
-digest `sha256:f3a1dbb5c13f1cb419d6fc6b17554cd36a6c1a3fcaf7fea17f920615bb5add1b`,
-947 cases), which extracts to `vendor/conformance` and records the pin in
+(`CONFORMANCE_REF=d85985624c4b2c6249350465229c227248f4e38e`, corpus 0.1.0,
+digest `sha256:5d802a81a0cf26956d6036c81c46abfafc75cc6b635346721df3f32b20556a11`,
+954 cases and 36 hazard cases), which extracts to `vendor/conformance` and records the pin in
 `vendor/.pin-conformance-corpus.json`. Run the report locally with:
 
 ```bash
@@ -751,6 +751,29 @@ uploads `conformance-report.json` as the `conformance-report` artifact.
 published `release` events and its PR rehearsal) and gates publishing on
 it (`publish` `needs: [build, sdist, conformance-report]`); `publish`
 itself stays dispatch-only.
+
+## Version pinning
+
+The conformance artifacts and dependency pins are driven by the
+`moxml/conformance` version registry (`registry/versions.json` and
+`registry/parity-matrix.json`; moxml/conformance#3):
+
+- `scripts/fetch-conformance.sh` pins `CONFORMANCE_REF` and the
+  `PARITY_MATRIX_SHA256` checksum of `dist/parity-matrix.json`; the
+  parity test (`tests/test_parity_surface.py`) asserts the manifest's
+  runtime version is this package's `pyproject.toml` version and every
+  Python `shipped` operation is exported.
+- `scripts/fetch-conformance-corpus.sh` pins `CONFORMANCE_REF` plus
+  `CORPUS_DIGEST` for the conformance report gate.
+- `Cargo.toml` and `Cargo.lock` pin the `canon-rs` release the bindings
+  wrap.
+
+Bump procedure: land the registry change in moxml/conformance first
+(the package source version and the parity rows), then update
+`CONFORMANCE_REF` and the checksum constants here to that merge commit,
+bump the package version in `pyproject.toml` and `Cargo.toml`, and let
+`release.yml` publish; after publish the registry's `released_version`
+is synced to the new version.
 
 ## Release
 
